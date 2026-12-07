@@ -1,1143 +1,842 @@
-* {
-    box-sizing: border-box;
-}
+<!DOCTYPE html>
+<html lang="en">
 
-html,
-body {
-    width: 100%;
-    height: 100%;
+<head>
+    <meta charset="UTF-8">
 
-    margin: 0;
-    padding: 0;
+    <meta
+        name="viewport"
+        content="width=device-width, initial-scale=1.0"
+    >
 
-    font-family:
-        Corbel,
-        Arial,
-        sans-serif;
+    <title>Sport Ireland Facilities Explorer</title>
 
-    color: #151515;
-    background: #f3f5f4;
-}
+    <link
+        rel="stylesheet"
+        href="https://js.arcgis.com/4.31/esri/themes/light/main.css"
+    >
 
-button,
-select {
-    font-family: inherit;
-}
+    <link
+        rel="stylesheet"
+        href="style.css"
+    >
 
-button {
-    cursor: pointer;
-}
+    <script src="https://js.arcgis.com/4.31/"></script>
+</head>
 
-.hidden {
-    display: none !important;
-}
+<body>
+<a class="skip-link" href="#viewToolbar">Skip to map and list controls</a>
 
+<div class="app">
 
-/* =========================================================
-   APP
-   ========================================================= */
+    <!-- =====================================================
+         HEADER
+         ===================================================== -->
 
-.app {
-    display: grid;
+    <header class="header">
 
-    grid-template-columns:
-        300px
-        minmax(500px, 1fr)
-        380px;
+        <div class="header-description">
+            Facilities Explorer
+        </div>
 
-    grid-template-rows:
-        80px
-        1fr;
+        <div class="brand">
 
-    width: 100vw;
-    height: 100vh;
-}
+            <img
+                src="Transparent%20SI%20Logo.png"
+                alt="Spórt Éireann Sport Ireland"
+                class="sport-ireland-logo"
+            >
 
+        </div>
 
-/* =========================================================
-   HEADER
-   ========================================================= */
+    </header>
 
-.header {
-    grid-column: 1 / 4;
 
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
+    <!-- =====================================================
+         LEFT PANEL
+         ===================================================== -->
 
-    background:
-        linear-gradient(
-            90deg,
-            #008565,
-            #00664f
-        );
+    <aside class="filter-panel">
 
-    color: white;
-}
+        <div class="panel-heading">
 
-.header-description {
-    padding-left: 28px;
+            <h2>Filters</h2>
 
-    font-size: 22px;
-    font-weight: 600;
-}
+            <div class="filter-actions">
 
-.brand {
-    display: flex;
-    align-items: center;
+                <button
+                    id="selectAllFilters"
+                    class="text-button"
+                    type="button"
+                >
+                    Select all
+                </button>
 
-    height: 100%;
+                <span>|</span>
 
-    padding:
-        6px
-        28px;
-}
+                <button
+                    id="deselectAllFilters"
+                    class="text-button"
+                    type="button"
+                >
+                    Deselect all
+                </button>
 
-.sport-ireland-logo {
-    height: 62px;
-    width: auto;
+                <button
+                    id="closeFilters"
+                    class="close-button mobile-only"
+                    type="button"
+                    aria-label="Close filters"
+                >
+                    ×
+                </button>
 
-    max-width: 260px;
+            </div>
 
-    object-fit: contain;
-}
+        </div>
 
 
-/* =========================================================
-   PANELS
-   ========================================================= */
+        <!-- SPORT -->
 
-.filter-panel,
-.details-panel {
-    margin: 8px;
+        <section class="filter-section">
 
-    overflow-y: auto;
+            <h3>Sport</h3>
 
-    border:
-        1px solid
-        #009b71;
+            <div
+                id="mainSportFilters"
+                class="checkbox-list"
+            ></div>
 
-    border-radius: 12px;
 
-    background: white;
-}
+            <button
+                id="moreSportsButton"
+                class="filter-dropdown-button"
+                type="button"
+            >
 
-.filter-panel {
-    margin-right: 4px;
-}
+                <span>More sports</span>
 
-.details-panel {
-    margin-left: 4px;
-}
+                <span id="moreSportsArrow">
+                    ▾
+                </span>
 
-.panel-heading {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
+            </button>
 
-    min-height: 56px;
 
-    padding:
-        12px
-        16px;
+            <div
+                id="moreSportFilters"
+                class="checkbox-list dropdown-list hidden"
+            ></div>
 
-    border-bottom:
-        1px solid
-        #e2e6e4;
-}
+        </section>
 
-.panel-heading h2 {
-    margin: 0;
 
-    font-size: 20px;
-}
+        <!-- OWNERSHIP -->
 
+        <section class="filter-section compact-filter-section">
 
-/* =========================================================
-   FILTERS
-   ========================================================= */
+            <button
+                id="ownerFilterButton"
+                class="filter-dropdown-button"
+                type="button"
+            >
 
-.filter-actions {
-    display: flex;
-    align-items: center;
+                <span>Ownership type</span>
 
-    gap: 6px;
-}
+                <span id="ownerFilterArrow">
+                    ▾
+                </span>
 
-.text-button {
-    padding: 0;
+            </button>
 
-    border: 0;
+            <div
+                id="ownerFilters"
+                class="checkbox-list dropdown-list hidden"
+            ></div>
 
-    background: transparent;
+        </section>
 
-    color: #007b5e;
 
-    font-size: 13px;
-}
+        <!-- SURFACE -->
 
-.filter-section {
-    padding:
-        14px
-        16px;
+        <section class="filter-section compact-filter-section">
 
-    border-bottom:
-        1px solid
-        #e6e9e7;
-}
+            <button
+                id="surfaceFilterButton"
+                class="filter-dropdown-button"
+                type="button"
+            >
 
-.compact-filter-section {
-    padding:
-        10px
-        16px;
-}
+                <span>Surface type</span>
 
-.filter-section h3 {
-    margin:
-        0
-        0
-        11px;
+                <span id="surfaceFilterArrow">
+                    ▾
+                </span>
 
-    font-size: 16px;
-}
+            </button>
 
-.checkbox-list {
-    display: flex;
-    flex-direction: column;
+            <div
+                id="surfaceFilters"
+                class="checkbox-list dropdown-list hidden"
+            ></div>
 
-    gap: 7px;
-}
+        </section>
 
-.checkbox-item {
-    display: flex;
-    align-items: center;
 
-    gap: 8px;
+        <!-- FLOODLIGHTS -->
 
-    min-height: 25px;
+        <section class="filter-section compact-filter-section">
 
-    font-size: 14px;
-}
+            <button
+                id="floodlightFilterButton"
+                class="filter-dropdown-button"
+                type="button"
+            >
 
-.checkbox-item input {
-    width: 17px;
-    height: 17px;
+                <span>Floodlights</span>
 
-    accent-color: #008c68;
-}
+                <span id="floodlightFilterArrow">
+                    ▾
+                </span>
 
-.colour-square {
-    width: 18px;
-    height: 18px;
+            </button>
 
-    flex-shrink: 0;
+            <div
+                id="floodlightFilters"
+                class="checkbox-list dropdown-list hidden"
+            ></div>
 
-    border-radius: 4px;
-}
+        </section>
 
 
-/* =========================================================
-   DROPDOWNS
-   ========================================================= */
+        <!-- =================================================
+             ANALYSIS
+             ================================================= -->
 
-.filter-dropdown-button {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
+        <section class="filter-section analysis-section">
 
-    width: 100%;
+            <h3>Analysis</h3>
 
-    padding:
-        10px
-        11px;
+            <div class="analysis-mode-buttons">
 
-    border:
-        1px solid
-        #b9d9cd;
+                <button
+                    id="normalModeButton"
+                    class="analysis-mode-button active"
+                    type="button"
+                >
+                    Map Search
+                </button>
 
-    border-radius: 8px;
+                <button
+                    id="catchmentModeButton"
+                    class="analysis-mode-button"
+                    type="button"
+                >
+                    Catchment Area
+                </button>
 
-    background: #f3faf7;
+                <button
+                    id="lensModeButton"
+                    class="analysis-mode-button"
+                    type="button"
+                >
+                    Focus Search
+                </button>
 
-    color: #006f54;
+                <button
+                    id="coverageModeButton"
+                    class="analysis-mode-button"
+                    type="button"
+                >
+                    Coverage Gaps
+                </button>
 
-    font-size: 13px;
-    font-weight: 700;
-}
+            </div>
 
-.dropdown-list {
-    margin-top: 10px;
-}
 
+            <!-- FOCUS -->
 
-/* =========================================================
-   RESULT COUNT
-   ========================================================= */
+            <div
+                id="lensControls"
+                class="analysis-control hidden"
+            >
 
-.results-box {
-    margin: 15px;
+                <label for="lensRadiusSelect">
+                    Search radius
+                </label>
 
-    padding: 11px;
+                <select
+                    id="lensRadiusSelect"
+                    class="analysis-select"
+                >
 
-    border-radius: 22px;
+                    <option value="1">1 km</option>
 
-    background: #008c68;
+                    <option
+                        value="2"
+                        selected
+                    >
+                        2 km
+                    </option>
 
-    color: white;
+                    <option value="4">4 km</option>
 
-    text-align: center;
+                    <option value="8">8 km</option>
 
-    font-weight: 700;
-}
+                </select>
 
+                <p>
+                    Pan or zoom the map underneath the focus area.
+                </p>
 
-/* =========================================================
-   ANALYSIS
-   ========================================================= */
+            </div>
 
-.analysis-section {
-    background: #fbfdfc;
-}
 
-.analysis-mode-buttons {
-    display: grid;
+            <!-- COVERAGE -->
 
-    gap: 7px;
-}
+            <div
+                id="coverageControls"
+                class="analysis-control hidden"
+            >
 
-.analysis-mode-button {
-    min-height: 38px;
+                <label for="coverageSportSelect">
+                    Sport
+                </label>
 
-    padding:
-        8px
-        10px;
+                <select
+                    id="coverageSportSelect"
+                    class="analysis-select"
+                >
 
-    border:
-        1px solid
-        #a8cfc2;
+                    <option value="">
+                        Select sport...
+                    </option>
 
-    border-radius: 7px;
+                </select>
 
-    background: white;
 
-    color: #006f54;
+                <label
+                    for="coverageRadiusSelect"
+                    class="second-analysis-label"
+                >
+                    Coverage radius
+                </label>
 
-    font-size: 13px;
-    font-weight: 700;
+                <select
+                    id="coverageRadiusSelect"
+                    class="analysis-select"
+                >
 
-    text-align: left;
-}
+                    <option
+                        value="1"
+                        selected
+                    >
+                        1 km
+                    </option>
 
-.analysis-mode-button.active {
-    border-color: #008c68;
+                    <option value="2">2 km</option>
 
-    background: #008c68;
+                    <option value="4">4 km</option>
 
-    color: white;
-}
+                    <option value="8">8 km</option>
 
-.analysis-control {
-    margin-top: 14px;
+                </select>
 
-    padding-top: 13px;
 
-    border-top:
-        1px solid
-        #dce5e1;
-}
+                <div
+                    id="coverageStatus"
+                    class="analysis-status"
+                >
+                    Select a sport to show coverage.
+                </div>
 
-.analysis-control label,
-.focus-controls label {
-    display: block;
+            </div>
 
-    margin-bottom: 6px;
 
-    font-size: 13px;
-    font-weight: 700;
-}
+            <div
+                id="analysisModeStatus"
+                class="analysis-status"
+            >
+                Map Search enabled.
+            </div>
 
-.analysis-control p {
-    color: #65736d;
+        </section>
 
-    font-size: 11px;
-    line-height: 1.4;
-}
 
-.second-analysis-label {
-    margin-top: 11px !important;
-}
+        <div class="results-box">
 
-.analysis-select {
-    width: 100%;
-    min-height: 38px;
+            <span id="resultCount" role="status" aria-live="polite">
+                Loading facilities...
+            </span>
 
-    padding:
-        7px
-        9px;
+        </div>
 
-    border:
-        1px solid
-        #a8cfc2;
+    </aside>
 
-    border-radius: 7px;
 
-    background: white;
-}
+    <!-- =====================================================
+         MAP
+         ===================================================== -->
 
-.analysis-status {
-    margin-top: 12px;
+    <main class="map-container" aria-label="Facilities map and list">
+<div id="viewToolbar" class="view-toolbar" tabindex="-1"><div class="view-switch" role="group" aria-label="Display mode"><button id="mapViewButton" aria-pressed="true">Map View</button><button id="listViewButton" aria-pressed="false">List View</button></div><div class="resource-links"><button id="suggestButton" class="suggest-button" aria-disabled="true">Suggest an addition or correction <span id="suggestStatus">Coming soon</span></button><a class="dataset-button" href="https://data.gov.ie/dataset/sport-ireland-facilities-mapping" target="_blank" rel="noopener noreferrer">View dataset on data.gov.ie <span class="sr-only">(opens in new tab)</span> ↗</a></div></div>
 
-    padding:
-        9px
-        10px;
+<div class="map-stage"><div id="mapSurface" class="map-surface">
 
-    border-radius: 7px;
+        <div id="viewDiv"></div>
 
-    background: #edf7f3;
 
-    color: #52625b;
+        <button
+            id="homeButton"
+            class="map-home-button"
+            type="button"
+        >
+            ⌂ Full Ireland
+        </button>
 
-    font-size: 11px;
 
-    line-height: 1.4;
-}
+        <!-- LEGEND -->
 
+        <div class="custom-legend">
 
-/* =========================================================
-   MAP
-   ========================================================= */
+            <h3 id="legendToggle">Sports</h3>
 
-.map-container {
-    position: relative;
+            <div id="legendItems"></div>
 
-    margin:
-        8px
-        4px;
+            <div class="legend-note">
+                Additional sports are available in Filters
+            </div>
 
-    overflow: hidden;
+        </div>
 
-    border:
-        1px solid
-        #009b71;
 
-    border-radius: 12px;
-}
 
-#viewDiv {
-    width: 100%;
-    height: 100%;
-}
 
-.map-home-button {
-    position: absolute;
 
-    z-index: 30;
+        <!-- FOCUS LENS -->
 
-    top: 110px;
-    left: 15px;
+        <div
+            id="fixedLens"
+            class="fixed-lens hidden"
+        >
 
-    min-height: 38px;
+            <svg
+                id="lensSvg"
+                viewBox="0 0 420 420"
+            ></svg>
 
-    padding:
-        0
-        12px;
 
-    border: 0;
+            <div class="lens-centre">
 
-    border-radius: 8px;
+                <strong id="lensTotal">
+                    —
+                </strong>
 
-    background: rgba(255,255,255,0.96);
+                <span>
+                    facilities
+                </span>
 
-    color: #00664f;
+            </div>
 
-    font-weight: 700;
 
-    box-shadow:
-        0
-        2px
-        8px
-        rgba(0,0,0,0.2);
-}
+            <div
+                id="lensRadiusLabel"
+                class="lens-radius-label"
+            >
+                2 km
+            </div>
 
-.dataset-button {
-    position: absolute;
 
-    z-index: 30;
+            <div
+                id="lensLoading"
+                class="lens-loading hidden"
+            >
+                analysing…
+            </div>
 
-    right: 16px;
-    bottom: 18px;
+        </div>
 
-    padding:
-        11px
-        15px;
 
-    border:
-        1px solid
-        #008c68;
+        <div
+            id="mapAnalysisBadge"
+            class="map-analysis-badge hidden"
+        ></div>
 
-    border-radius: 8px;
+</div>
+<section id="listPanel" class="list-panel hidden" aria-labelledby="listHeading">
+<h2 id="listHeading" tabindex="-1">Facilities in the current map area</h2>
+<p>Results reflect the map extent and selected filters. Use the controls below to change the area, or return to Map View to search for a place.</p>
+<div class="list-navigation" role="group" aria-label="Change map area"><button id="listZoomIn">Zoom in</button><button id="listZoomOut">Zoom out</button><button id="listHome">Full Ireland</button><button id="listNorth">Pan north</button><button id="listSouth">Pan south</button><button id="listWest">Pan west</button><button id="listEast">Pan east</button></div>
+<p id="listStatus" role="status" aria-live="polite" aria-atomic="true">Loading facilities…</p>
+<div id="listResults" aria-busy="false"></div>
+<nav class="pagination" aria-label="Facility list pages"><button id="listPrevious">Previous page</button><span id="listPage">Page 1 of 1</span><button id="listNext">Next page</button></nav>
+</section>
+</div>
+    </main>
 
-    background: rgba(255,255,255,0.96);
 
-    color: #00664f;
+    <!-- =====================================================
+         RIGHT PANEL
+         ===================================================== -->
 
-    text-decoration: none;
+    <aside class="details-panel">
 
-    font-size: 13px;
-    font-weight: 700;
-}
+        <div class="panel-heading">
 
+            <h2 id="rightPanelHeading" tabindex="-1">
+                Facility details
+            </h2>
 
-/* =========================================================
-   LEGEND
-   ========================================================= */
+            <button
+                id="closeDetails" aria-label="Close facility details"
+                class="close-button"
+                type="button"
+            >
+                ×
+            </button>
 
-.custom-legend {
-    position: absolute;
+        </div>
 
-    z-index: 30;
 
-    left: 16px;
-    bottom: 18px;
+        <!-- EMPTY -->
 
-    width: 245px;
+        <div
+            id="emptyState"
+            class="empty-state"
+        >
 
-    padding: 12px;
+            <div class="empty-icon">
+                ⌖
+            </div>
 
-    border-radius: 10px;
+            <h3>Select a facility</h3>
 
-    background: rgba(255,255,255,0.95);
+            <p>
+                Click a facility on the map to view its details.
+            </p>
 
-    box-shadow:
-        0
-        2px
-        12px
-        rgba(0,0,0,0.18);
-}
+        </div>
 
-.custom-legend h3 {
-    margin:
-        0
-        0
-        10px;
-}
 
-.legend-item {
-    display: flex;
-    align-items: center;
+        <!-- FACILITY DETAILS -->
 
-    gap: 8px;
+        <div
+            id="facilityDetails"
+            class="facility-details hidden"
+        >
 
-    margin-bottom: 6px;
+            <div
+                id="selectionNavigator"
+                class="selection-navigator hidden"
+            >
 
-    font-size: 13px;
-}
+                <button
+                    id="previousFacility" aria-label="Previous facility"
+                    class="navigator-button"
+                    type="button"
+                >
+                    ‹
+                </button>
 
-.legend-colour {
-    width: 18px;
-    height: 14px;
+                <div class="navigator-centre">
 
-    border-radius: 3px;
-}
+                    <strong id="selectionPosition">
+                        1 of 1
+                    </strong>
 
-.legend-note {
-    padding-top: 8px;
+                    <span>
+                        facilities here
+                    </span>
 
-    color: #65716c;
+                </div>
 
-    font-size: 11px;
-}
+                <button
+                    id="nextFacility" aria-label="Next facility"
+                    class="navigator-button"
+                    type="button"
+                >
+                    ›
+                </button>
 
+            </div>
 
-/* =========================================================
-   MAP ANALYSIS BADGE
-   ========================================================= */
 
-.map-analysis-badge {
-    position: absolute;
+            <div class="facility-title-box">
 
-    z-index: 32;
+                <h2 id="detailTitle">
+                    Facility
+                </h2>
 
-    top: 16px;
-    left: 50%;
+                <div class="facility-tags">
 
-    transform:
-        translateX(-50%);
+                    <span
+                        id="detailSportTag"
+                        class="tag"
+                    ></span>
 
-    padding:
-        9px
-        15px;
+                    <span
+                        id="detailTypeTag"
+                        class="tag tag-secondary"
+                    ></span>
 
-    border-radius: 20px;
+                </div>
 
-    background: rgba(0,103,78,0.94);
+            </div>
 
-    color: white;
 
-    font-size: 13px;
-    font-weight: 700;
-}
+            <div class="details-table">
 
+                <div class="detail-row">
+                    <span>Sport</span>
+                    <strong id="detailSport">—</strong>
+                </div>
 
-/* =========================================================
-   FOCUS SEARCH LENS
-   ========================================================= */
+                <div class="detail-row">
+                    <span>Facility type</span>
+                    <strong id="detailInfrastructure">—</strong>
+                </div>
 
-.fixed-lens {
-    position: absolute;
+                <div
+                    id="poolLengthRow"
+                    class="detail-row hidden"
+                >
+                    <span>Pool length</span>
+                    <strong id="detailPoolLength">—</strong>
+                </div>
 
-    z-index: 50;
+                <div
+                    id="poolBreadthRow"
+                    class="detail-row hidden"
+                >
+                    <span>Pool width</span>
+                    <strong id="detailPoolBreadth">—</strong>
+                </div>
 
-    top: 50%;
-    left: 50%;
+                <div class="detail-row">
+                    <span>Surface</span>
+                    <strong id="detailSurface">—</strong>
+                </div>
 
-    width: 330px;
-    height: 330px;
+                <div class="detail-row">
+                    <span>Floodlights</span>
+                    <strong id="detailFloodlights">—</strong>
+                </div>
 
-    transform:
-        translate(-50%,-50%);
+                <div class="detail-row">
+                    <span>Ownership type</span>
+                    <strong id="detailOwner">—</strong>
+                </div>
 
-    pointer-events: none;
+                <div class="detail-row">
+                    <span>Owner</span>
+                    <strong id="detailOwnerName">—</strong>
+                </div>
 
-    border:
-        5px solid
-        rgba(0,96,72,1);
+                <div class="detail-row">
+                    <span>Size</span>
+                    <strong id="detailSize">—</strong>
+                </div>
 
-    border-radius: 50%;
+                <div class="detail-row">
+                    <span>Quality</span>
+                    <strong id="detailQuality">—</strong>
+                </div>
 
-    background:
-        rgba(255,255,255,0.025);
+                <div class="detail-row">
+                    <span>Usage</span>
+                    <strong id="detailMultiUse">—</strong>
+                </div>
 
-    box-shadow:
-        0
-        0
-        0
-        9999px
-        rgba(240,245,242,0.24),
-        0
-        0
-        0
-        9px
-        rgba(255,255,255,0.92),
-        0
-        8px
-        30px
-        rgba(0,0,0,0.30);
-}
+                <div class="detail-row">
+                    <span>Local Authority</span>
+                    <strong id="detailLA">—</strong>
+                </div>
 
-.fixed-lens svg {
-    position: absolute;
+                <div class="detail-row">
+                    <span>LEA</span>
+                    <strong id="detailLEA">—</strong>
+                </div>
 
-    top: 50%;
-    left: 50%;
+                <div class="detail-row">
+                    <span>Area</span>
+                    <strong id="detailArea">—</strong>
+                </div>
 
-    width: 430px;
-    height: 430px;
+            </div>
 
-    transform:
-        translate(-50%,-50%);
 
-    overflow: visible;
-}
+            <button
+                id="zoomToFacility"
+                class="primary-button"
+                type="button"
+            >
+                Zoom to facility
+            </button>
 
-.lens-centre {
-    position: absolute;
+        </div>
 
-    top: 50%;
-    left: 50%;
 
-    width: 112px;
-    height: 112px;
+        <!-- ANALYSIS -->
 
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
+        <div
+            id="analysisDetails"
+            class="analysis-details hidden"
+        >
 
-    transform:
-        translate(-50%,-50%);
+            <div class="analysis-title-box">
 
-    border:
-        3px solid
-        rgba(0,110,82,0.25);
+                <h2 id="analysisTitle">
+                    Analysis
+                </h2>
 
-    border-radius: 50%;
+                <p id="analysisSubtitle"></p>
 
-    background:
-        rgba(255,255,255,0.98);
+            </div>
 
-    box-shadow:
-        0
-        4px
-        18px
-        rgba(0,0,0,0.22);
-}
 
-.lens-centre strong {
-    color: #006f54;
+            <div
+                id="analysisTotals"
+                class="analysis-totals"
+            ></div>
 
-    font-size: 32px;
-}
 
-.lens-centre span {
-    color: #64726c;
+            <!-- FOCUS BREAKDOWN -->
 
-    font-size: 11px;
-}
+            <div
+                id="focusBreakdownControls"
+                class="focus-controls hidden"
+            >
 
-.lens-radius-label {
-    position: absolute;
+                <label for="focusBreakdownField">
+                    Breakdown by
+                </label>
 
-    top: 13px;
-    left: 50%;
+                <select
+                    id="focusBreakdownField"
+                    class="analysis-select"
+                >
 
-    transform:
-        translateX(-50%);
+                    <option value="Sport">
+                        Sport
+                    </option>
 
-    padding:
-        5px
-        11px;
+                    <option value="Infrastructure_Type">
+                        Facility type
+                    </option>
 
-    border-radius: 16px;
+                    <option value="Owner">
+                        Ownership type
+                    </option>
 
-    background: #006f54;
+                    <option value="Surface">
+                        Surface type
+                    </option>
 
-    color: white;
+                    <option value="Facility_Size">
+                        Facility size
+                    </option>
 
-    font-size: 11px;
-    font-weight: 800;
-}
+                    <option value="Floodlights">
+                        Floodlights
+                    </option>
 
-.lens-loading {
-    position: absolute;
+                </select>
 
-    bottom: 25px;
-    left: 50%;
 
-    transform:
-        translateX(-50%);
+                <label
+                    for="focusResultsLimit"
+                    class="second-analysis-label"
+                >
+                    Results shown
+                </label>
 
-    padding:
-        4px
-        9px;
+                <select
+                    id="focusResultsLimit"
+                    class="analysis-select"
+                >
 
-    border-radius: 13px;
+                    <option
+                        value="5"
+                        selected
+                    >
+                        Top 5
+                    </option>
 
-    background: rgba(255,255,255,0.95);
+                    <option value="10">
+                        Top 10
+                    </option>
 
-    color: #006f54;
+                    <option value="all">
+                        All results
+                    </option>
 
-    font-size: 10px;
-    font-weight: 800;
-}
+                </select>
 
+            </div>
 
-/* SMALL LENS */
 
-.compact-lens .lens-centre {
-    width: 82px;
-    height: 82px;
-}
+            <section
+                id="summaryBlock"
+                class="summary-block hidden"
+            >
 
-.compact-lens .lens-centre strong {
-    font-size: 25px;
-}
+                <h3 id="summaryHeading">
+                    Results
+                </h3>
 
-.compact-lens .lens-centre span {
-    font-size: 9px;
-}
+                <div id="analysisSummary"></div>
 
-.compact-lens .lens-radius-label {
-    top: auto;
-    bottom: 8px;
+            </section>
 
-    padding:
-        4px
-        8px;
 
-    font-size: 9px;
-}
+            <div
+                id="analysisTableContainer"
+                class="analysis-table-container"
+            ></div>
 
 
-/* RADIAL LABELS */
+            <button
+                id="clearAnalysisButton"
+                class="secondary-analysis-button"
+                type="button"
+            >
+                Clear analysis
+            </button>
 
-.radial-label {
-    fill: #13251e;
+        </div>
 
-    font-size: 12px;
-    font-weight: 900;
+    </aside>
 
-    paint-order: stroke;
 
-    stroke: white;
-    stroke-width: 4px;
-    stroke-linejoin: round;
-}
+    <!-- =====================================================
+         MOBILE BAR (only shown on small screens)
+         ===================================================== -->
 
+    <nav class="mobile-bar">
 
-/* =========================================================
-   RIGHT PANEL
-   ========================================================= */
+        <button
+            id="mobileFiltersButton"
+            class="mobile-bar-button"
+            type="button"
+        >
+            ☰ Filters &amp; Analysis
+        </button>
 
-.close-button {
-    border: 0;
+        <button
+            id="mobileDetailsButton"
+            class="mobile-bar-button"
+            type="button"
+        >
+            ⓘ Details
+        </button>
 
-    background: transparent;
+    </nav>
 
-    color: #00664e;
+</div>
 
-    font-size: 28px;
-}
 
-.empty-state {
-    padding:
-        70px
-        30px;
+<script src="app.js"></script>
 
-    text-align: center;
+</body>
 
-    color: #607069;
-}
-
-.empty-icon {
-    color: #008c68;
-
-    font-size: 48px;
-}
-
-.facility-details,
-.analysis-details {
-    padding: 15px;
-}
-
-.facility-title-box,
-.analysis-title-box {
-    padding: 16px;
-
-    margin-bottom: 14px;
-
-    border-radius: 10px;
-
-    background: #e6f5ed;
-}
-
-.facility-title-box h2,
-.analysis-title-box h2 {
-    margin:
-        0
-        0
-        6px;
-}
-
-.analysis-title-box p {
-    margin: 0;
-
-    color: #52625b;
-
-    line-height: 1.4;
-}
-
-
-/* =========================================================
-   TAGS
-   ========================================================= */
-
-.facility-tags {
-    display: flex;
-    flex-wrap: wrap;
-
-    gap: 7px;
-}
-
-.tag {
-    padding:
-        5px
-        12px;
-
-    border-radius: 20px;
-
-    color: white;
-
-    font-size: 13px;
-    font-weight: 700;
-}
-
-.tag-secondary {
-    background: #b8ead0;
-
-    color: #173e2c;
-}
-
-
-/* =========================================================
-   DETAILS
-   ========================================================= */
-
-.details-table {
-    border-top:
-        1px solid
-        #d9dfdc;
-}
-
-.detail-row {
-    display: grid;
-
-    grid-template-columns:
-        44%
-        56%;
-
-    gap: 8px;
-
-    padding:
-        9px
-        4px;
-
-    border-bottom:
-        1px solid
-        #e1e5e3;
-
-    font-size: 14px;
-}
-
-
-/* =========================================================
-   OVERLAP NAVIGATOR
-   ========================================================= */
-
-.selection-navigator {
-    display: grid;
-
-    grid-template-columns:
-        42px
-        1fr
-        42px;
-
-    align-items: center;
-
-    gap: 10px;
-
-    margin-bottom: 14px;
-
-    padding: 8px;
-
-    border-radius: 9px;
-
-    background: #f0f8f5;
-}
-
-.navigator-button {
-    height: 38px;
-
-    border:
-        1px solid
-        #9ecdbd;
-
-    border-radius: 50%;
-
-    background: white;
-
-    color: #007b5e;
-
-    font-size: 27px;
-}
-
-.navigator-centre {
-    text-align: center;
-}
-
-
-/* =========================================================
-   FOCUS CONTROLS
-   ========================================================= */
-
-.focus-controls {
-    margin-bottom: 16px;
-
-    padding: 12px;
-
-    border:
-        1px solid
-        #d7e4df;
-
-    border-radius: 8px;
-
-    background: #f7fbf9;
-}
-
-
-/* =========================================================
-   ANALYSIS RESULTS
-   ========================================================= */
-
-.analysis-totals {
-    display: grid;
-
-    grid-template-columns:
-        1fr
-        1fr;
-
-    gap: 8px;
-
-    margin-bottom: 17px;
-}
-
-.analysis-total-card {
-    padding: 12px;
-
-    border:
-        1px solid
-        #cee0d9;
-
-    border-radius: 9px;
-
-    background: #fbfdfc;
-}
-
-.analysis-total-card span {
-    display: block;
-
-    color: #65736d;
-
-    font-size: 11px;
-}
-
-.analysis-total-card strong {
-    color: #006f54;
-
-    font-size: 23px;
-}
-
-.summary-block {
-    margin-bottom: 18px;
-}
-
-.summary-block h3 {
-    margin:
-        0
-        0
-        6px;
-
-    font-size: 14px;
-}
-
-.analysis-summary-row {
-    display: grid;
-
-    grid-template-columns:
-        13px
-        1fr
-        auto;
-
-    align-items: center;
-
-    gap: 8px;
-
-    padding:
-        7px
-        2px;
-
-    border-bottom:
-        1px solid
-        #e3e8e5;
-
-    font-size: 13px;
-}
-
-.analysis-swatch {
-    width: 11px;
-    height: 11px;
-
-    border-radius: 3px;
-}
-
-
-/* =========================================================
-   CATCHMENT TABLE
-   ========================================================= */
-
-.analysis-table {
-    width: 100%;
-
-    border-collapse: collapse;
-
-    font-size: 12px;
-}
-
-.analysis-table th,
-.analysis-table td {
-    padding:
-        7px
-        5px;
-
-    border-bottom:
-        1px solid
-        #dfe5e2;
-
-    text-align: right;
-}
-
-.analysis-table th:first-child,
-.analysis-table td:first-child {
-    text-align: left;
-}
-
-.zero-result {
-    color: #b84d4d;
-
-    font-weight: 800;
-
-    background:
-        rgba(184,77,77,0.06);
-}
-
-
-/* =========================================================
-   BUTTONS
-   ========================================================= */
-
-.primary-button,
-.secondary-analysis-button {
-    width: 100%;
-
-    min-height: 42px;
-
-    border-radius: 8px;
-
-    font-weight: 700;
-}
-
-.primary-button {
-    margin-top: 16px;
-
-    border: 0;
-
-    background: #008c68;
-
-    color: white;
-}
-
-.secondary-analysis-button {
-    border:
-        1px solid
-        #9ecdbd;
-
-    background: white;
-
-    color: #006f54;
-}
-
-
-/* =========================================================
-   RESPONSIVE
-   ========================================================= */
-
-@media (max-width: 1200px) {
-
-    .app {
-        grid-template-columns:
-            260px
-            minmax(400px,1fr)
-            340px;
-    }
-
-}
+</html>
