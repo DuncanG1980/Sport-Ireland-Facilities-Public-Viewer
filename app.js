@@ -34,7 +34,7 @@ require([
     const SUGGEST_CHANGES_URL = "";
 
     const PRIVATE_RESIDENCE_WHERE =
-        "(Owner <> 'Private Residence' OR Owner IS NULL)";
+        "(Owner NOT IN ('Private', 'Private Residence') OR Owner IS NULL)";
 
     const IRELAND_CENTER = [-8, 53.4];
     const IRELAND_ZOOM = 7;
@@ -1210,7 +1210,9 @@ require([
                 fieldName === "Owner" &&
                 (
                     item.code === "Private Residence" ||
-                    item.name === "Private Residence"
+                    item.name === "Private Residence" ||
+                    item.code === "Private" ||
+                    item.name === "Private"
                 )
             ) {
 
