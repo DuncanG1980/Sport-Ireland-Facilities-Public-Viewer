@@ -9,6 +9,7 @@ require([
   "esri/widgets/Search",
   "esri/geometry/Extent",
   "esri/geometry/Point",
+  "esri/geometry/Polygon",
   "esri/geometry/geometryEngine"
 ], function (
   Map,
@@ -21,12 +22,28 @@ require([
   Search,
   Extent,
   Point,
+  Polygon,
   geometryEngine
 ) {
 
   // =========================================================
   // SETTINGS
   // =========================================================
+
+  const SUGGEST_CHANGES_URL = "";
+  const LIST_PAGE_SIZE = 25;
+  const iconCache = new globalThis.Map();
+  let listOpen = false, listSeq = 0, listPageSeq = 0, listPage = 0, listIds = [], listWhere = "", listExtent = null, listKey = "", listLoading = false;
+  const $ = id => document.getElementById(id);
+  const text = (id, value) => { $(id).textContent = value; };
+  const hide = (id, hidden = true) => $(id).classList.toggle("hidden", hidden);
+  const num = n => n.toLocaleString("en-IE");
+  const clean = cleanValue;
+  const displaySport = displaySportName;
+  const flood = formatFloodlights;
+  const fields = ["*"];
+  function facilityName(a) { return cleanValue(a.Owner_Name) === "Not recorded" ? `${displaySportName(a.Sport)} - ${cleanValue(a.Infrastructure_Type)}` : cleanValue(a.Owner_Name); }
+  function makeQuery(geometry, where, outFields, returnGeometry = true) { const q = facilitiesLayer.createQuery(); q.geometry = geometry; q.where = where; q.outFields = outFields; q.returnGeometry = returnGeometry; q.spatialRelationship = "intersects"; q.outSpatialReference = view.spatialReference; return q; }
 
   const FACILITIES_URL =
     "https://services-eu1.arcgis.com/z1y55jruXrgzzpdi/arcgis/rest/services/Sport_Ireland_Facilities_Mapping/FeatureServer/0";
@@ -441,7 +458,7 @@ require([
 
 
       opacity:
-        0.75
+        1
 
     });
 
@@ -1037,6 +1054,10 @@ require([
 
 
       setupControls();
+
+
+      setupMobilePanels();
+      setupListControls();
 
 
       await updateResultCount();
@@ -1803,7 +1824,7 @@ require([
 
 
     clearSelection();
-
+    refreshList(true);
 
     await updateResultCount();
 
@@ -1930,7 +1951,7 @@ require([
       count.toLocaleString(
         "en-IE"
       ) +
-      " public facilities";
+      " facilities";
 
   }
 
@@ -1938,6 +1959,11 @@ require([
   // =========================================================
   // SPORT ICONS
   // =========================================================
+
+  function blackIcon(file){
+    if(iconCache.has(file))return iconCache.get(file);
+    const p=new Promise(resolve=>{const img=new Image();img.onload=()=>{try{const c=document.createElement('canvas');c.width=img.naturalWidth;c.height=img.naturalHeight;const ctx=c.getContext('2d');ctx.drawImage(img,0,0);ctx.globalCompositeOperation='source-in';ctx.fillStyle='#000000';ctx.fillRect(0,0,c.width,c.height);resolve(c.toDataURL('image/png'));}catch(e){console.warn('Cannot recolour icon',file,e);resolve(null);}};img.onerror=()=>{console.warn('Icon missing',file);resolve(null);};img.src=new URL(file,document.baseURI).href;});iconCache.set(file,p);return p;
+  }
 
   async function refreshSportIcons() {
 
@@ -1950,6 +1976,7 @@ require([
 
     if (
       !view.extent ||
+      listOpen ||
       view.zoom <
       SPORT_ICON_MIN_ZOOM
     ) {
@@ -2032,6 +2059,7 @@ require([
       ")";
 
 
+    query.outSpatialReference = view.spatialReference;
     query.returnGeometry =
       true;
 
@@ -2060,6 +2088,8 @@ require([
       }
 
 
+      const urls = new globalThis.Map(await Promise.all([...new Set(response.features.map(chooseSportIcon).filter(Boolean))].map(async file => [file, await blackIcon(file)])));
+      if (requestId !== sportIconRequestId || listOpen) return;
       const graphics =
         [];
 
@@ -2080,9 +2110,7 @@ require([
 
 
           const icon =
-            chooseSportIcon(
-              feature
-            );
+            urls.get(chooseSportIcon(feature));
 
 
           if (!icon) {
@@ -2339,6 +2367,44 @@ require([
   // CONTROLS
   // =========================================================
 
+  function setList(open){
+    listOpen=open;const mapSurface=$('mapSurface');mapSurface.classList.toggle('is-hidden',open);mapSurface.inert=open;if(open)mapSurface.setAttribute('aria-hidden','true');else mapSurface.removeAttribute('aria-hidden');hide('listPanel',!open);$('mapViewButton').setAttribute('aria-pressed',String(!open));$('listViewButton').setAttribute('aria-pressed',String(open));
+    if(open){++sportIconRequestId;sportIconLayer.removeAll();$('listHeading').focus();refreshList(true);}else{++listSeq;++listPageSeq;listLoading=false;$('mapViewButton').focus();refreshSportIcons();}
+  }
+  function pageControls(){const pages=Math.max(1,Math.ceil(listIds.length/LIST_PAGE_SIZE));text('listPage',`Page ${listPage+1} of ${pages}`);$('listPrevious').disabled=listLoading||listPage===0;$('listNext').disabled=listLoading||listPage+1>=pages;}
+  function setListBusy(b){listLoading=b;$('listResults').setAttribute('aria-busy',String(b));pageControls();}
+  function listError(e){console.error('Facility list',e);$('listResults').replaceChildren();text('listStatus','Unable to load facilities. Change the map area or reopen List View to try again.');listKey='';setListBusy(false);}
+  async function refreshList(force=false){
+    if(!ready||!listOpen||!view.extent)return;const e=view.extent.clone(),where=buildAnalysisWhere();const key=[e.xmin,e.ymin,e.xmax,e.ymax,where].join('|');if(!force&&key===listKey)return;listKey=key;const seq=++listSeq;++listPageSeq;listPage=0;listIds=[];listWhere=where;listExtent=e;setListBusy(true);$('listResults').replaceChildren();text('listStatus','Loading facilities in the current map area…');
+    try{const q=makeQuery(e,where,['OBJECTID'],false);const ids=await facilitiesLayer.queryObjectIds(q);if(seq!==listSeq||!listOpen)return;listIds=[...new Set(ids || [])].sort((a,b)=>Number(a)-Number(b));await renderListPage();}catch(e){if(seq===listSeq&&listOpen)listError(e);}
+  }
+  async function renderListPage(){
+    if(!listOpen)return;const seq=++listPageSeq,base=listSeq,current=()=>seq===listPageSeq&&base===listSeq&&listOpen;setListBusy(true);const start=listPage*LIST_PAGE_SIZE,ids=listIds.slice(start,start+LIST_PAGE_SIZE);$('listResults').replaceChildren();
+    if(!ids.length){text('listStatus','0 facilities in the current map area.');$('listResults').textContent='No matching facilities. Try zooming out or changing the filters.';setListBusy(false);return;}
+    try{const q=makeQuery(listExtent,listWhere,fields,true);q.objectIds=ids;const r=await facilitiesLayer.queryFeatures(q);if(!current())return;if(r.exceededTransferLimit)throw Error('List page exceeded service record limit');const byId=new globalThis.Map(r.features.map(f=>[String(f.attributes.OBJECTID),f]));const ol=document.createElement('ol');ol.className='facility-list';ol.start=start+1;ol.setAttribute('aria-label','Facilities on this page');
+      for(const id of ids){const f=byId.get(String(id));if(!f)continue;const a=f.attributes,li=document.createElement('li'),h=document.createElement('h3');h.textContent=facilityName(a);li.append(h);const dl=document.createElement('dl');for(const [k,v] of [['Sport',displaySport(a.Sport)],['Facility type',clean(a.Infrastructure_Type)],['Ownership',clean(a.Owner)],['Local Authority',titleCase(a.Local_Authority)],['Surface',clean(a.Surface)],['Floodlights',flood(a.Floodlights)]]){const div=document.createElement('div'),dt=document.createElement('dt'),dd=document.createElement('dd');dt.textContent=k;dd.textContent=v;div.append(dt,dd);dl.append(div);}li.append(dl);const actions=document.createElement('div');actions.className='row-actions';const detail=document.createElement('button');detail.textContent='View details';detail.setAttribute('aria-label',`View details for ${facilityName(a)}, ${displaySport(a.Sport)}`);detail.onclick=()=>{setMode('normal');selectFacilities([f]);$('rightPanelHeading').focus();};const zoom=document.createElement('button');zoom.textContent='Zoom to facility';zoom.setAttribute('aria-label',`Zoom to ${facilityName(a)}, ${displaySport(a.Sport)}`);zoom.onclick=()=>{setMode('normal');selectFacilities([f]);setList(false);zoomFeature(f);};actions.append(detail,zoom);li.append(actions);ol.append(li);}
+      if(!current())return;$('listResults').append(ol);text('listStatus',`${num(listIds.length)} facilities in the current map area. Showing ${num(start+1)}–${num(Math.min(start+ids.length,listIds.length))}.`);setListBusy(false);
+    }catch(e){if(current())listError(e);}
+  }
+  function go(target){return view.goTo(target,{animate:false}).then(()=>{if(listOpen)refreshList();}).catch(e=>{if(e.name!=='AbortError')console.error(e);});}
+  function zoomFeature(f){if(f?.geometry)go(f.geometry.extent?f.geometry.extent.expand(2.2):f.geometry);}
+  function home(){go({center:IRELAND_CENTER,zoom:IRELAND_ZOOM});}
+  function pan(dx,dy){if(!view.extent)return;const e=view.extent.clone();go(e.offset(dx*e.width*.5,dy*e.height*.5));}
+  function setupListControls() {
+    view.watch("extent",()=>{ if (listOpen && view.stationary) refreshList(); });
+    $('mapViewButton').onclick=()=>setList(false);
+    $('listViewButton').onclick=()=>{setMode('normal');closeMobilePanels();setList(true);};
+    $('listZoomIn').onclick=()=>go({center:view.center,zoom:view.zoom+1});
+    $('listZoomOut').onclick=()=>go({center:view.center,zoom:Math.max(6,view.zoom-1)});
+    $('listHome').onclick=home;
+    $('listNorth').onclick=()=>pan(0,1);$('listSouth').onclick=()=>pan(0,-1);$('listEast').onclick=()=>pan(1,0);$('listWest').onclick=()=>pan(-1,0);
+    $('listPrevious').onclick=()=>{if(!listLoading&&listPage>0){listPage--;renderListPage();$('listHeading').focus();}};
+    $('listNext').onclick=()=>{if(!listLoading&&(listPage+1)*LIST_PAGE_SIZE<listIds.length){listPage++;renderListPage();$('listHeading').focus();}};
+    if(SUGGEST_CHANGES_URL){$('suggestButton').setAttribute('aria-disabled','false');hide('suggestStatus');$('suggestButton').onclick=()=>window.open(SUGGEST_CHANGES_URL,'_blank','noopener,noreferrer');}
+    for (const [button, panel] of [['moreSportsButton','moreSportFilters'],['ownerFilterButton','ownerFilters'],['surfaceFilterButton','surfaceFilters'],['floodlightFilterButton','floodlightFilters']]) {
+      $(button).setAttribute('aria-controls',panel);$(button).setAttribute('aria-expanded','false');$(button).addEventListener('click',()=>$(button).setAttribute('aria-expanded',String(!$(panel).classList.contains('hidden'))));
+    }
+  }
   function setupControls() {
 
     normalModeButton.addEventListener(
@@ -2504,6 +2570,7 @@ require([
           }
 
 
+          if (listOpen) setList(false);
           view.goTo(
 
             selectedGraphic.geometry.extent
@@ -2562,8 +2629,11 @@ require([
     mode
   ) {
 
+    if (listOpen && mode !== "normal") setList(false);
     analysisMode =
       mode;
+    ++catchmentRequestId; ++lensRequestId; ++coverageRequestId;
+    clearTimeout(lensRefreshTimer);
 
 
     [
@@ -2773,6 +2843,11 @@ require([
 
         runCatchment(
           event.mapPoint
+        );
+
+
+        openMobilePanel(
+          "details"
         );
 
 
@@ -3568,7 +3643,7 @@ require([
 
 
       refreshSportIcons();
-
+      refreshList();
 
       if (
         analysisMode ===
@@ -5051,6 +5126,11 @@ require([
     );
 
 
+    openMobilePanel(
+      "details"
+    );
+
+
     let title =
       cleanValue(
         a.Owner_Name
@@ -5239,6 +5319,229 @@ require([
       formatArea(
         a.Area_msq
       )
+    );
+
+  }
+
+
+  // =========================================================
+  // MOBILE PANELS
+  // =========================================================
+
+  /*
+    On small screens (see style.css, max-width 900px)
+    the filter panel is a slide-in drawer and the
+    details panel is a bottom sheet. These helpers
+    open/close them. On desktop they do nothing.
+  */
+
+  const mobileQuery =
+    window.matchMedia(
+      "(max-width: 900px)"
+    );
+
+
+  const filterPanel =
+    document.querySelector(
+      ".filter-panel"
+    );
+
+
+  const detailsPanel =
+    document.querySelector(
+      ".details-panel"
+    );
+
+
+  function openMobilePanel(
+    panel
+  ) {
+
+    if (
+      !mobileQuery.matches
+    ) {
+
+      return;
+
+    }
+
+
+    filterPanel.classList.toggle(
+      "mobile-open",
+      panel === "filters"
+    );
+
+
+    detailsPanel.classList.toggle(
+      "mobile-open",
+      panel === "details"
+    );
+
+  }
+
+
+  function closeMobilePanels() {
+
+    filterPanel.classList.remove(
+      "mobile-open"
+    );
+
+
+    detailsPanel.classList.remove(
+      "mobile-open"
+    );
+
+  }
+
+
+  function toggleMobilePanel(
+    panel,
+    element
+  ) {
+
+    if (
+      element.classList.contains(
+        "mobile-open"
+      )
+    ) {
+
+      closeMobilePanels();
+
+    }
+    else {
+
+      openMobilePanel(
+        panel
+      );
+
+    }
+
+  }
+
+
+  function setupMobilePanels() {
+
+    document
+      .getElementById(
+        "mobileFiltersButton"
+      )
+      .addEventListener(
+        "click",
+        function () {
+
+          toggleMobilePanel(
+            "filters",
+            filterPanel
+          );
+
+        }
+      );
+
+
+    document
+      .getElementById(
+        "mobileDetailsButton"
+      )
+      .addEventListener(
+        "click",
+        function () {
+
+          toggleMobilePanel(
+            "details",
+            detailsPanel
+          );
+
+        }
+      );
+
+
+    document
+      .getElementById(
+        "closeFilters"
+      )
+      .addEventListener(
+        "click",
+        closeMobilePanels
+      );
+
+
+    document
+      .getElementById(
+        "closeDetails"
+      )
+      .addEventListener(
+        "click",
+        closeMobilePanels
+      );
+
+
+    /*
+      After picking a mode, hide the drawer so the
+      map is visible. Coverage stays open so a sport
+      can be chosen; it closes once one is picked.
+    */
+
+    [
+      normalModeButton,
+      catchmentModeButton,
+      lensModeButton
+    ].forEach(
+      function (
+        button
+      ) {
+
+        button.addEventListener(
+          "click",
+          closeMobilePanels
+        );
+
+      }
+    );
+
+
+    coverageSportSelect.addEventListener(
+      "change",
+      closeMobilePanels
+    );
+
+
+    document
+      .getElementById(
+        "legendToggle"
+      )
+      .addEventListener(
+        "click",
+        function () {
+
+          document
+            .querySelector(
+              ".custom-legend"
+            )
+            .classList.toggle(
+              "expanded"
+            );
+
+        }
+      );
+
+
+    // Rotating a tablet to a wide layout: reset drawers
+
+    mobileQuery.addEventListener(
+      "change",
+      function (
+        event
+      ) {
+
+        if (
+          !event.matches
+        ) {
+
+          closeMobilePanels();
+
+        }
+
+      }
     );
 
   }
@@ -5675,6 +5978,7 @@ require([
   function formatDimension(
     value
   ) {
+    if (value == null || String(value).trim() === "") return "Not recorded";
 
     const n =
       Number(
