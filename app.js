@@ -1,6213 +1,5981 @@
 require([
-  "esri/Map",
-  "esri/Basemap",
-  "esri/views/MapView",
-  "esri/layers/FeatureLayer",
-  "esri/layers/OpenStreetMapLayer",
-  "esri/layers/GraphicsLayer",
-  "esri/Graphic",
-  "esri/widgets/Search",
-  "esri/geometry/Extent",
-  "esri/geometry/Point",
-  "esri/geometry/Polygon",
-  "esri/geometry/geometryEngine"
+    "esri/Map",
+    "esri/Basemap",
+    "esri/views/MapView",
+    "esri/layers/FeatureLayer",
+    "esri/layers/OpenStreetMapLayer",
+    "esri/layers/GraphicsLayer",
+    "esri/Graphic",
+    "esri/widgets/Search",
+    "esri/geometry/Extent",
+    "esri/geometry/Point",
+    "esri/geometry/geometryEngine"
 ], function (
-  Map,
-  Basemap,
-  MapView,
-  FeatureLayer,
-  OpenStreetMapLayer,
-  GraphicsLayer,
-  Graphic,
-  Search,
-  Extent,
-  Point,
-  Polygon,
-  geometryEngine
+    Map,
+    Basemap,
+    MapView,
+    FeatureLayer,
+    OpenStreetMapLayer,
+    GraphicsLayer,
+    Graphic,
+    Search,
+    Extent,
+    Point,
+    geometryEngine
 ) {
 
-  // =========================================================
-  // SETTINGS
-  // =========================================================
+    // =====================================================
+    // SETTINGS
+    // =====================================================
 
-  const SUGGEST_CHANGES_URL = "";
-  const LIST_PAGE_SIZE = 25;
-  const iconCache = new globalThis.Map();
-  let listOpen = false, listSeq = 0, listPageSeq = 0, listPage = 0, listIds = [], listWhere = "", listExtent = null, listKey = "", listLoading = false;
-  const $ = id => document.getElementById(id);
-  const text = (id, value) => { $(id).textContent = value; };
-  const hide = (id, hidden = true) => $(id).classList.toggle("hidden", hidden);
-  const num = n => n.toLocaleString("en-IE");
-  const clean = cleanValue;
-  const displaySport = displaySportName;
-  const flood = formatFloodlights;
-  const fields = ["*"];
-  function facilityName(a) { return cleanValue(a.Owner_Name) === "Not recorded" ? `${displaySportName(a.Sport)} - ${cleanValue(a.Infrastructure_Type)}` : cleanValue(a.Owner_Name); }
-  function makeQuery(geometry, where, outFields, returnGeometry = true) { const q = facilitiesLayer.createQuery(); q.geometry = geometry; q.where = where; q.outFields = outFields; q.returnGeometry = returnGeometry; q.spatialRelationship = "intersects"; q.outSpatialReference = view.spatialReference; return q; }
+    const FACILITIES_URL =
+        "https://services-eu1.arcgis.com/z1y55jruXrgzzpdi/arcgis/rest/services/Sport_Ireland_Facilities_Mapping/FeatureServer/0";
 
-  const FACILITIES_URL =
-    "https://services-eu1.arcgis.com/z1y55jruXrgzzpdi/arcgis/rest/services/Sport_Ireland_Facilities_Mapping/FeatureServer/0";
+    const SUGGEST_CHANGES_URL = "";
 
+    const PRIVATE_RESIDENCE_WHERE =
+        "(Owner <> 'Private Residence' OR Owner IS NULL)";
 
-  const PRIVATE_RESIDENCE_WHERE =
-    "(Owner <> 'Private Residence' OR Owner IS NULL)";
+    const IRELAND_CENTER = [-8, 53.4];
+    const IRELAND_ZOOM = 7;
 
+    const CLICK_TOLERANCE_PIXELS = 14;
+    const OSM_OPACITY = 0.45;
 
-  const CLICK_TOLERANCE_PIXELS =
-    14;
+    const CATCHMENT_RADII = [1, 2, 4, 8];
 
+    const LIVE_FOCUS_DELAY = 150;
+    const LIVE_LIST_DELAY = 350;
 
-  const OSM_OPACITY =
-    0.45;
+    const COVERAGE_MIN_ZOOM = 9;
+    const COVERAGE_LIMIT = 700;
 
+    const LIST_PAGE_SIZE = 25;
 
-  const IRELAND_CENTER =
-    [-8, 53.4];
+    // =====================================================
+    // SPORT ICON SETTINGS
+    // =====================================================
 
+    const SPORT_ICON_MIN_ZOOM = 6;
+    const SPORT_ICON_MAX_SIZE = 46;
+    const SPORT_ICON_MIN_SIZE = 12;
+    const SPORT_ICON_POLYGON_RATIO = 0.80;
 
-  const IRELAND_ZOOM =
-    7;
+    const sportIcons = {
 
+        "Gaelic Games": [
+            "gaa.png",
+            "gaelic_f.png"
+        ],
 
-  const CATCHMENT_RADII =
-    [1, 2, 4, 8];
+        "Soccer": [
+            "soccer.png",
+            "soccer_f.png"
+        ],
 
+        "Rugby": [
+            "rugby.png",
+            "rugby_f.png"
+        ],
+
+        "Cycling": [
+            "cycling.png",
+            "cycling_f.png"
+        ],
+
+        "Running": [
+            "running.png",
+            "running_f.png"
+        ],
+
+        "Swimming Indoor": [
+            "swimming.png"
+        ],
+
+        "Swimming Outdoor": [
+            "swimming.png"
+        ],
+
+        "Golf": [
+            "golf.png"
+        ],
+
+        "Boxing": [
+            "combat_sports.png"
+        ],
+
+        "Combat Sports": [
+            "combat_sports.png"
+        ],
+
+        "Gym": [
+            "personal_exercise.png"
+        ],
+
+        "Personal Exercise": [
+            "personal_exercise.png"
+        ],
+
+        "Tennis": [
+            "racket_sports.png"
+        ],
+
+        "Badminton": [
+            "racket_sports.png"
+        ],
+
+        "Padel": [
+            "racket_sports.png"
+        ],
+
+        "Racket Sports": [
+            "racket_sports.png"
+        ],
+
+        "Pilates": [
+            "pilates.png",
+            "pilates_f.png"
+        ],
+
+        "Dancing": [
+            "dancing.png"
+        ]
+
+    };
+
+    // =====================================================
+    // MAIN SPORTS
+    // =====================================================
+
+    const mainSports = [
+
+        { value: "Gaelic Games", label: "Gaelic Games" },
+        { value: "Soccer", label: "Soccer" },
+        { value: "Golf", label: "Golf" },
+        { value: "Tennis", label: "Tennis" },
+        { value: "Basketball", label: "Basketball" },
+        { value: "Athletics", label: "Athletics" },
+        { value: "Hockey", label: "Hockey" },
+        { value: "Cricket", label: "Cricket" },
+        { value: "Sports Hall", label: "Sports Halls" },
+        { value: "Swimming Indoor", label: "Swimming Indoor" }
+
+    ];
+
+    const sportColours = {
+
+        "Gaelic Games": [0, 176, 80],
+        "Soccer": [25, 110, 235],
+        "Golf": [120, 145, 95],
+        "Tennis": [235, 205, 0],
+        "Basketball": [255, 145, 20],
+        "Athletics": [145, 65, 205],
+        "Hockey": [55, 65, 175],
+        "Cricket": [185, 90, 165],
+        "Sports Hall": [105, 105, 140],
+        "Swimming Indoor": [255, 20, 147],
+        "Swimming Outdoor": [255, 80, 180],
+        "Rugby": [230, 65, 55],
+        "Equestrian": [145, 125, 105],
+        "Badminton": [220, 95, 155],
+        "Boxing": [185, 75, 55],
+        "Cycling": [55, 155, 125],
+        "Gym": [105, 105, 105],
+        "Gymnastics": [170, 100, 195],
+        "Rowing": [55, 125, 175],
+        "Sailing": [45, 145, 185],
+        "Padel": [230, 165, 30],
+        "5-a-side": [70, 155, 230],
+        "Pitch and Putt": [130, 140, 120],
+        "Canoe/Kayak": [100, 130, 135],
+        "GAA Handball": [115, 115, 115],
+        "Multiple": [145, 95, 165],
+        "Other": [145, 145, 145]
+
+    };
+
+    const breakdownColours = [
+
+        [0, 132, 150],
+        [235, 132, 30],
+        [85, 115, 185],
+        [170, 85, 165],
+        [55, 155, 125],
+        [210, 85, 70],
+        [125, 145, 75],
+        [105, 105, 145],
+        [225, 165, 45],
+        [75, 145, 175]
+
+    ];
+
+    // =====================================================
+    // HELPERS
+    // =====================================================
+
+    const $ = id => document.getElementById(id);
+
+    function text(id, value) {
+
+        const element = $(id);
+
+        if (element) {
+            element.textContent = value;
+        }
 
-  const LIVE_FOCUS_DELAY =
-    150;
-
-
-  const COVERAGE_MIN_ZOOM =
-    9;
-
-
-  const COVERAGE_LIMIT =
-    700;
-
-
-  // =========================================================
-  // SPORT ICON SETTINGS
-  // =========================================================
-
-  const SPORT_ICON_MIN_ZOOM =
-    6;
-
-
-  const SPORT_ICON_MAX_SIZE =
-    46;
-
-
-  const SPORT_ICON_MIN_SIZE =
-    12;
-
-
-  /*
-    Icon uses no more than this proportion
-    of the polygon's smallest screen dimension.
-  */
-
-  const SPORT_ICON_POLYGON_RATIO =
-    0.80;
-
-
-  // =========================================================
-  // SPORT ICONS
-  // =========================================================
-
-  /*
-    Disability icons are intentionally excluded.
-
-    Multiple icons can be listed for the same sport.
-    The app rotates between them using OBJECTID.
-
-    This gives us a consistent male/female visual mix
-    without implying the facility itself is gender-specific.
-  */
-
-  const sportIcons = {
-
-    "Gaelic Games": [
-      "gaa.png",
-      "gaelic_f.png"
-    ],
-
-    "Soccer": [
-      "soccer.png",
-      "soccer_f.png"
-    ],
-
-    "Rugby": [
-      "rugby.png",
-      "rugby_f.png"
-    ],
-
-    "Cycling": [
-      "cycling.png",
-      "cycling_f.png"
-    ],
-
-    "Running": [
-      "running.png",
-      "running_f.png"
-    ],
-
-    "Swimming Indoor": [
-      "swimming.png"
-    ],
-
-    "Swimming Outdoor": [
-      "swimming.png"
-    ],
-
-    "Golf": [
-      "golf.png"
-    ],
-
-    "Boxing": [
-      "combat_sports.png"
-    ],
-
-    "Combat Sports": [
-      "combat_sports.png"
-    ],
-
-    "Gym": [
-      "personal_exercise.png"
-    ],
-
-    "Personal Exercise": [
-      "personal_exercise.png"
-    ],
-
-    "Tennis": [
-      "racket_sports.png"
-    ],
-
-    "Badminton": [
-      "racket_sports.png"
-    ],
-
-    "Padel": [
-      "racket_sports.png"
-    ],
-
-    "Racket Sports": [
-      "racket_sports.png"
-    ],
-
-    "Pilates": [
-      "pilates.png",
-      "pilates_f.png"
-    ],
-
-    "Dancing": [
-      "dancing.png"
-    ]
-
-  };
-
-
-  // =========================================================
-  // SPORTS
-  // =========================================================
-
-  const mainSports = [
-
-    {
-      value: "Gaelic Games",
-      label: "Gaelic Games"
-    },
-
-    {
-      value: "Soccer",
-      label: "Soccer"
-    },
-
-    {
-      value: "Golf",
-      label: "Golf"
-    },
-
-    {
-      value: "Tennis",
-      label: "Tennis"
-    },
-
-    {
-      value: "Basketball",
-      label: "Basketball"
-    },
-
-    {
-      value: "Athletics",
-      label: "Athletics"
-    },
-
-    {
-      value: "Hockey",
-      label: "Hockey"
-    },
-
-    {
-      value: "Cricket",
-      label: "Cricket"
-    },
-
-    {
-      value: "Sports Hall",
-      label: "Sports Halls"
-    },
-
-    {
-      value: "Swimming Indoor",
-      label: "Swimming Indoor"
     }
 
-  ];
+    function hide(id, hidden = true) {
 
+        const element = $(id);
 
-  const sportColours = {
+        if (element) {
+            element.classList.toggle("hidden", hidden);
+        }
 
-    "Gaelic Games":
-      [0, 176, 80],
+    }
 
-    "Soccer":
-      [25, 110, 235],
+    function num(value) {
 
-    "Golf":
-      [120, 145, 95],
+        return Number(value).toLocaleString("en-IE");
 
-    "Tennis":
-      [235, 205, 0],
+    }
 
-    "Basketball":
-      [255, 145, 20],
+    function escapeSql(value) {
 
-    "Athletics":
-      [145, 65, 205],
+        return String(value).replace(/'/g, "''");
 
-    "Hockey":
-      [55, 65, 175],
+    }
 
-    "Cricket":
-      [185, 90, 165],
+    function escapeHtml(value) {
 
-    "Sports Hall":
-      [105, 105, 140],
+        return String(value)
+            .replace(/&/g, "&amp;")
+            .replace(/</g, "&lt;")
+            .replace(/>/g, "&gt;")
+            .replace(/"/g, "&quot;")
+            .replace(/'/g, "&#039;");
 
-    "Swimming Indoor":
-      [255, 20, 147],
+    }
 
-    "Swimming Outdoor":
-      [255, 80, 180],
+    function cleanValue(value) {
 
-    "Rugby":
-      [230, 65, 55],
+        if (
+            value === null ||
+            value === undefined ||
+            String(value).trim() === "" ||
+            String(value).toUpperCase() === "NULL"
+        ) {
 
-    "Equestrian":
-      [145, 125, 105],
+            return "Not recorded";
 
-    "Badminton":
-      [220, 95, 155],
+        }
 
-    "Boxing":
-      [185, 75, 55],
+        return String(value);
 
-    "Cycling":
-      [55, 155, 125],
+    }
 
-    "Gym":
-      [105, 105, 105],
+    function displaySportName(sport) {
 
-    "Gymnastics":
-      [170, 100, 195],
+        return sport === "Sports Hall"
+            ? "Sports Halls"
+            : cleanValue(sport);
 
-    "Rowing":
-      [55, 125, 175],
+    }
 
-    "Sailing":
-      [45, 145, 185],
+    function titleCase(value) {
 
-    "Padel":
-      [230, 165, 30],
+        const result = cleanValue(value);
 
-    "5-a-side":
-      [70, 155, 230],
+        if (result === "Not recorded") {
+            return result;
+        }
 
-    "Pitch and Putt":
-      [130, 140, 120],
+        return result
+            .toLowerCase()
+            .replace(/\b\w/g, letter => letter.toUpperCase());
 
-    "Canoe/Kayak":
-      [100, 130, 135],
+    }
 
-    "GAA Handball":
-      [115, 115, 115],
+    function formatFloodlights(value) {
 
-    "Multiple":
-      [145, 95, 165],
+        if (value === "Floodlights") {
+            return "Yes";
+        }
 
-    "Other":
-      [145, 145, 145]
+        if (value === "No Floodlights") {
+            return "No";
+        }
 
-  };
+        return cleanValue(value);
 
+    }
 
-  const breakdownColours = [
+    function formatDimension(value) {
 
-    [0, 132, 150],
-    [235, 132, 30],
-    [85, 115, 185],
-    [170, 85, 165],
-    [55, 155, 125],
-    [210, 85, 70],
-    [125, 145, 75],
-    [105, 105, 145],
-    [225, 165, 45],
-    [75, 145, 175]
+        if (
+            value === null ||
+            value === undefined ||
+            String(value).trim() === ""
+        ) {
 
-  ];
+            return "Not recorded";
 
+        }
 
-  // =========================================================
-  // FACILITY RENDERER
-  // =========================================================
+        const n = Number(value);
 
-  const rendererInfos =
-    Object.entries(
-      sportColours
-    ).map(
-      function (
-        [sport, colour]
-      ) {
+        if (!Number.isFinite(n)) {
+            return "Not recorded";
+        }
 
-        const pool =
-          sport === "Swimming Indoor" ||
-          sport === "Swimming Outdoor";
+        return n.toLocaleString("en-IE", {
+            maximumFractionDigits: 1
+        }) + " m";
 
+    }
 
-        return {
+    function formatQuality(value) {
 
-          value:
-            sport,
+        const labels = {
 
-
-          symbol: {
-
-            type:
-              "simple-fill",
-
-
-            color: [
-
-              colour[0],
-
-              colour[1],
-
-              colour[2],
-
-              pool
-                ? 0.72
-                : 0.44
-
-            ],
-
-
-            outline: {
-
-              color: [
-
-                colour[0],
-
-                colour[1],
-
-                colour[2],
-
-                1
-
-              ],
-
-
-              width:
-                pool
-                  ? 5
-                  : 2
-
-            }
-
-          }
+            1: "Poor",
+            2: "Good / Satisfactory",
+            3: "Excellent"
 
         };
 
-      }
-    );
-
-
-  // =========================================================
-  // GRAPHICS LAYERS
-  // =========================================================
-
-  const coverageLayer =
-    new GraphicsLayer();
-
-
-  const sportIconLayer =
-    new GraphicsLayer({
-
-      title:
-        "Sport icons",
-
-
-      opacity:
-        1
-
-    });
-
-
-  const analysisLayer =
-    new GraphicsLayer();
-
-
-  const selectionGraphicsLayer =
-    new GraphicsLayer({
-
-      title:
-        "Selected facilities"
-
-    });
-
-
-  // =========================================================
-  // FACILITY LAYER
-  // =========================================================
-
-  const facilitiesLayer =
-    new FeatureLayer({
-
-      url:
-        FACILITIES_URL,
-
-
-      definitionExpression:
-        PRIVATE_RESIDENCE_WHERE,
-
-
-      outFields: [
-
-        "OBJECTID",
-
-        "Sport",
-
-        "Infrastructure_Type",
-
-        "Surface",
-
-        "Floodlights",
-
-        "Owner",
-
-        "Facility_Size",
-
-        "Owner_Name",
-
-        "Quality",
-
-        "Local_Authority",
-
-        "LEA",
-
-        "Multi_Use",
-
-        "Area_msq",
-
-        "Pool_Length",
-
-        "Pool_Breadth"
-
-      ],
-
-
-      popupEnabled:
-        false,
-
-
-      renderer: {
-
-        type:
-          "unique-value",
-
-
-        field:
-          "Sport",
-
-
-        uniqueValueInfos:
-          rendererInfos,
-
-
-        defaultSymbol: {
-
-          type:
-            "simple-fill",
-
-
-          color: [
-            145,
-            145,
-            145,
-            0.27
-          ],
-
-
-          outline: {
-
-            color: [
-              100,
-              100,
-              100,
-              1
-            ],
-
-
-            width:
-              1.5
-
-          }
-
-        }
-
-      }
-
-    });
-
-
-  // =========================================================
-  // MAP
-  // =========================================================
-
-  const osm =
-    new OpenStreetMapLayer({
-
-      opacity:
-        OSM_OPACITY
-
-    });
-
-
-  const map =
-    new Map({
-
-      basemap:
-        new Basemap({
-
-          baseLayers:
-            [osm]
-
-        }),
-
-
-      layers: [
-
-        coverageLayer,
-
-        facilitiesLayer,
-
-        sportIconLayer,
-
-        analysisLayer,
-
-        selectionGraphicsLayer
-
-      ]
-
-    });
-
-
-  const view =
-    new MapView({
-
-      container:
-        "viewDiv",
-
-
-      map:
-        map,
-
-
-      center:
-        IRELAND_CENTER,
-
-
-      zoom:
-        IRELAND_ZOOM,
-
-
-      constraints: {
-
-        minZoom:
-          6
-
-      }
-
-    });
-
-
-  const search =
-    new Search({
-
-      view:
-        view,
-
-
-      locationEnabled:
-        false
-
-    });
-
-
-  view.ui.add(
-    search,
-    "top-right"
-  );
-
-
-  // =========================================================
-  // STATE
-  // =========================================================
-
-  let facilitiesLayerView =
-    null;
-
-
-  let selectedGraphics =
-    [];
-
-
-  let selectedIndex =
-    0;
-
-
-  let selectedGraphic =
-    null;
-
-
-  let highlightHandle =
-    null;
-
-
-  let analysisMode =
-    "normal";
-
-
-  let lastCatchmentPoint =
-    null;
-
-
-  let catchmentRequestId =
-    0;
-
-
-  let lensRadiusKm =
-    2;
-
-
-  let lensRequestId =
-    0;
-
-
-  let lensRefreshTimer =
-    null;
-
-
-  let lastFocusFeatures =
-    [];
-
-
-  let coverageSport =
-    "";
-
-
-  let coverageRadiusKm =
-    1;
-
-
-  let coverageRequestId =
-    0;
-
-
-  let sportIconRequestId =
-    0;
-
-
-  let allSportValues =
-    [];
-
-
-  // =========================================================
-  // DOM
-  // =========================================================
-
-  const resultCount =
-    document.getElementById(
-      "resultCount"
-    );
-
-
-  const mainSportFilters =
-    document.getElementById(
-      "mainSportFilters"
-    );
-
-
-  const moreSportFilters =
-    document.getElementById(
-      "moreSportFilters"
-    );
-
-
-  const ownerFilters =
-    document.getElementById(
-      "ownerFilters"
-    );
-
-
-  const surfaceFilters =
-    document.getElementById(
-      "surfaceFilters"
-    );
-
-
-  const floodlightFilters =
-    document.getElementById(
-      "floodlightFilters"
-    );
-
-
-  const normalModeButton =
-    document.getElementById(
-      "normalModeButton"
-    );
-
-
-  const catchmentModeButton =
-    document.getElementById(
-      "catchmentModeButton"
-    );
-
-
-  const lensModeButton =
-    document.getElementById(
-      "lensModeButton"
-    );
-
-
-  const coverageModeButton =
-    document.getElementById(
-      "coverageModeButton"
-    );
-
-
-  const lensControls =
-    document.getElementById(
-      "lensControls"
-    );
-
-
-  const coverageControls =
-    document.getElementById(
-      "coverageControls"
-    );
-
-
-  const lensRadiusSelect =
-    document.getElementById(
-      "lensRadiusSelect"
-    );
-
-
-  const coverageSportSelect =
-    document.getElementById(
-      "coverageSportSelect"
-    );
-
-
-  const coverageRadiusSelect =
-    document.getElementById(
-      "coverageRadiusSelect"
-    );
-
-
-  const coverageStatus =
-    document.getElementById(
-      "coverageStatus"
-    );
-
-
-  const fixedLens =
-    document.getElementById(
-      "fixedLens"
-    );
-
-
-  const lensSvg =
-    document.getElementById(
-      "lensSvg"
-    );
-
-
-  const lensTotal =
-    document.getElementById(
-      "lensTotal"
-    );
-
-
-  const lensRadiusLabel =
-    document.getElementById(
-      "lensRadiusLabel"
-    );
-
-
-  const lensLoading =
-    document.getElementById(
-      "lensLoading"
-    );
-
-
-  const mapAnalysisBadge =
-    document.getElementById(
-      "mapAnalysisBadge"
-    );
-
-
-  const analysisModeStatus =
-    document.getElementById(
-      "analysisModeStatus"
-    );
-
-
-  const rightPanelHeading =
-    document.getElementById(
-      "rightPanelHeading"
-    );
-
-
-  const emptyState =
-    document.getElementById(
-      "emptyState"
-    );
-
-
-  const facilityDetails =
-    document.getElementById(
-      "facilityDetails"
-    );
-
-
-  const analysisDetails =
-    document.getElementById(
-      "analysisDetails"
-    );
-
-
-  const analysisTitle =
-    document.getElementById(
-      "analysisTitle"
-    );
-
-
-  const analysisSubtitle =
-    document.getElementById(
-      "analysisSubtitle"
-    );
-
-
-  const analysisTotals =
-    document.getElementById(
-      "analysisTotals"
-    );
-
-
-  const focusBreakdownControls =
-    document.getElementById(
-      "focusBreakdownControls"
-    );
-
-
-  const focusBreakdownField =
-    document.getElementById(
-      "focusBreakdownField"
-    );
-
-
-  const focusResultsLimit =
-    document.getElementById(
-      "focusResultsLimit"
-    );
-
-
-  const summaryBlock =
-    document.getElementById(
-      "summaryBlock"
-    );
-
-
-  const summaryHeading =
-    document.getElementById(
-      "summaryHeading"
-    );
-
-
-  const analysisSummary =
-    document.getElementById(
-      "analysisSummary"
-    );
-
-
-  const analysisTableContainer =
-    document.getElementById(
-      "analysisTableContainer"
-    );
-
-
-  const selectionNavigator =
-    document.getElementById(
-      "selectionNavigator"
-    );
-
-
-  const selectionPosition =
-    document.getElementById(
-      "selectionPosition"
-    );
-
-
-  const previousFacility =
-    document.getElementById(
-      "previousFacility"
-    );
-
-
-  const nextFacility =
-    document.getElementById(
-      "nextFacility"
-    );
-
-
-  const poolLengthRow =
-    document.getElementById(
-      "poolLengthRow"
-    );
-
-
-  const poolBreadthRow =
-    document.getElementById(
-      "poolBreadthRow"
-    );
-
-
-  // =========================================================
-  // LOAD
-  // =========================================================
-
-  view.when(
-    async function () {
-
-      await facilitiesLayer.load();
-
-
-      facilitiesLayerView =
-        await view.whenLayerView(
-          facilitiesLayer
-        );
-
-
-      buildSportFilters();
-
-
-      buildDomainFilter(
-        "Owner",
-        ownerFilters,
-        "owner-filter"
-      );
-
-
-      buildDomainFilter(
-        "Surface",
-        surfaceFilters,
-        "surface-filter"
-      );
-
-
-      buildDomainFilter(
-        "Floodlights",
-        floodlightFilters,
-        "floodlight-filter"
-      );
-
-
-      buildLegend();
-
-
-      buildCoverageSportList();
-
-
-      setupDropdowns();
-
-
-      setupControls();
-
-
-      setupMobilePanels();
-      setupListControls();
-
-
-      await updateResultCount();
-
-
-      refreshSportIcons();
-
-    }
-  );
-
-
-  // =========================================================
-  // SPORT FILTERS
-  // =========================================================
-
-  function buildSportFilters() {
-
-    const field =
-      getField(
-        "Sport"
-      );
-
-
-    if (
-      !field ||
-      !field.domain
-    ) {
-
-      return;
+        return labels[value] || cleanValue(value);
 
     }
 
-
-    allSportValues =
-      field.domain.codedValues.map(
-        function (
-          item
-        ) {
-
-          return {
-
-            code:
-              item.code,
-
-            name:
-              item.name
-
-          };
-
-        }
-      );
-
-
-    const mainValues =
-      mainSports.map(
-        function (
-          item
-        ) {
-
-          return item.value;
-
-        }
-      );
-
-
-    mainSports.forEach(
-      function (
-        sport
-      ) {
-
-        const match =
-          field.domain.codedValues.find(
-            function (
-              item
-            ) {
-
-              return (
-                item.code === sport.value ||
-                item.name === sport.value
-              );
-
-            }
-          );
-
-
-        if (match) {
-
-          addSportCheckbox(
-            match,
-            mainSportFilters,
-            sport.label
-          );
-
-        }
-
-      }
-    );
-
-
-    field.domain.codedValues
-      .filter(
-        function (
-          item
-        ) {
-
-          return (
-            !mainValues.includes(
-              item.code
-            ) &&
-            !mainValues.includes(
-              item.name
-            )
-          );
-
-        }
-      )
-      .sort(
-        function (
-          a,
-          b
-        ) {
-
-          return (
-            a.name.localeCompare(
-              b.name
-            )
-          );
-
-        }
-      )
-      .forEach(
-        function (
-          item
-        ) {
-
-          addSportCheckbox(
-            item,
-            moreSportFilters,
-            item.name
-          );
-
-        }
-      );
-
-  }
-
-
-  function addSportCheckbox(
-    value,
-    container,
-    labelText
-  ) {
-
-    const label =
-      document.createElement(
-        "label"
-      );
-
-
-    label.className =
-      "checkbox-item";
-
-
-    const checkbox =
-      document.createElement(
-        "input"
-      );
-
-
-    checkbox.type =
-      "checkbox";
-
-
-    checkbox.value =
-      value.code;
-
-
-    checkbox.checked =
-      true;
-
-
-    checkbox.className =
-      "sport-filter";
-
-
-    const square =
-      document.createElement(
-        "span"
-      );
-
-
-    square.className =
-      "colour-square";
-
-
-    const colour =
-      sportColours[
-        value.code
-      ] ||
-      sportColours[
-        value.name
-      ] ||
-      [
-        145,
-        145,
-        145
-      ];
-
-
-    square.style.background =
-      `rgb(${colour.join(",")})`;
-
-
-    const text =
-      document.createElement(
-        "span"
-      );
-
-
-    text.textContent =
-      labelText;
-
-
-    label.appendChild(
-      checkbox
-    );
-
-
-    label.appendChild(
-      square
-    );
-
-
-    label.appendChild(
-      text
-    );
-
-
-    checkbox.addEventListener(
-      "change",
-      applyFilters
-    );
-
-
-    container.appendChild(
-      label
-    );
-
-  }
-
-
-  // =========================================================
-  // OTHER FILTERS
-  // =========================================================
-
-  function buildDomainFilter(
-    fieldName,
-    container,
-    className
-  ) {
-
-    const field =
-      getField(
-        fieldName
-      );
-
-
-    if (
-      !field ||
-      !field.domain
-    ) {
-
-      return;
-
-    }
-
-
-    field.domain.codedValues.forEach(
-      function (
-        item
-      ) {
+    function formatArea(value) {
 
         if (
-          fieldName === "Owner" &&
-          (
-            item.code === "Private Residence" ||
-            item.name === "Private Residence"
-          )
+            value === null ||
+            value === undefined ||
+            String(value).trim() === ""
         ) {
 
-          return;
+            return "Not recorded";
 
         }
 
+        const n = Number(value);
 
-        const label =
-          document.createElement(
-            "label"
-          );
+        if (!Number.isFinite(n)) {
+            return "Not recorded";
+        }
 
+        if (n >= 10000) {
 
-        label.className =
-          "checkbox-item";
-
-
-        const checkbox =
-          document.createElement(
-            "input"
-          );
-
-
-        checkbox.type =
-          "checkbox";
-
-
-        checkbox.value =
-          item.code;
-
-
-        checkbox.checked =
-          true;
-
-
-        checkbox.className =
-          className;
-
-
-        const text =
-          document.createElement(
-            "span"
-          );
-
-
-        text.textContent =
-          item.name;
-
-
-        label.appendChild(
-          checkbox
-        );
-
-
-        label.appendChild(
-          text
-        );
-
-
-        checkbox.addEventListener(
-          "change",
-          applyFilters
-        );
-
-
-        container.appendChild(
-          label
-        );
-
-      }
-    );
-
-  }
-
-
-  // =========================================================
-  // DROPDOWNS
-  // =========================================================
-
-  function setupDropdowns() {
-
-    [
-
-      [
-        "moreSportsButton",
-        "moreSportFilters",
-        "moreSportsArrow"
-      ],
-
-      [
-        "ownerFilterButton",
-        "ownerFilters",
-        "ownerFilterArrow"
-      ],
-
-      [
-        "surfaceFilterButton",
-        "surfaceFilters",
-        "surfaceFilterArrow"
-      ],
-
-      [
-        "floodlightFilterButton",
-        "floodlightFilters",
-        "floodlightFilterArrow"
-      ]
-
-    ].forEach(
-      function (
-        ids
-      ) {
-
-        const button =
-          document.getElementById(
-            ids[0]
-          );
-
-
-        const list =
-          document.getElementById(
-            ids[1]
-          );
-
-
-        const arrow =
-          document.getElementById(
-            ids[2]
-          );
-
-
-        button.addEventListener(
-          "click",
-          function () {
-
-            const open =
-              list.classList.contains(
-                "hidden"
-              );
-
-
-            list.classList.toggle(
-              "hidden",
-              !open
-            );
-
-
-            arrow.textContent =
-              open
-                ? "▴"
-                : "▾";
-
-          }
-        );
-
-      }
-    );
-
-  }
-
-
-  // =========================================================
-  // LEGEND
-  // =========================================================
-
-  function buildLegend() {
-
-    const legend =
-      document.getElementById(
-        "legendItems"
-      );
-
-
-    mainSports.forEach(
-      function (
-        sport
-      ) {
-
-        const row =
-          document.createElement(
-            "div"
-          );
-
-
-        row.className =
-          "legend-item";
-
-
-        const box =
-          document.createElement(
-            "span"
-          );
-
-
-        box.className =
-          "legend-colour";
-
-
-        const colour =
-          sportColours[
-            sport.value
-          ];
-
-
-        box.style.background =
-          `rgb(${colour.join(",")})`;
-
-
-        const text =
-          document.createElement(
-            "span"
-          );
-
-
-        text.textContent =
-          sport.label;
-
-
-        row.appendChild(
-          box
-        );
-
-
-        row.appendChild(
-          text
-        );
-
-
-        legend.appendChild(
-          row
-        );
-
-      }
-    );
-
-  }
-
-
-  // =========================================================
-  // COVERAGE SPORT LIST
-  // =========================================================
-
-  function buildCoverageSportList() {
-
-    allSportValues
-      .slice()
-      .sort(
-        function (
-          a,
-          b
-        ) {
-
-          return (
-            a.name.localeCompare(
-              b.name
-            )
-          );
+            return (n / 10000).toLocaleString("en-IE", {
+                maximumFractionDigits: 2
+            }) + " ha";
 
         }
-      )
-      .forEach(
-        function (
-          item
-        ) {
 
-          const option =
-            document.createElement(
-              "option"
-            );
+        return Math.round(n).toLocaleString("en-IE") + " m²";
 
+    }
 
-          option.value =
-            item.code;
+    function facilityName(a) {
 
+        const name = cleanValue(a.Owner_Name);
 
-          option.textContent =
-            item.name;
+        return name === "Not recorded"
+            ? `${displaySportName(a.Sport)} - ${cleanValue(a.Infrastructure_Type)}`
+            : name;
 
+    }
 
-          coverageSportSelect.appendChild(
-            option
-          );
+    function getGeometryCentre(geometry) {
 
+        if (!geometry) {
+            return null;
         }
-      );
 
-  }
-
-
-  // =========================================================
-  // FILTER WHERE
-  // =========================================================
-
-  function buildCurrentFilterWhere() {
-
-    const clauses =
-      [];
-
-
-    const groups = [
-
-      [
-        "Sport",
-        ".sport-filter"
-      ],
-
-      [
-        "Owner",
-        ".owner-filter"
-      ],
-
-      [
-        "Surface",
-        ".surface-filter"
-      ],
-
-      [
-        "Floodlights",
-        ".floodlight-filter"
-      ]
-
-    ];
-
-
-    let checkedTotal =
-      0;
-
-
-    groups.forEach(
-      function (
-        pair
-      ) {
-
-        checkedTotal +=
-          document.querySelectorAll(
-            pair[1] +
-            ":checked"
-          ).length;
-
-
-        addCheckboxClause(
-          clauses,
-          pair[0],
-          pair[1]
-        );
-
-      }
-    );
-
-
-    if (
-      checkedTotal ===
-      0
-    ) {
-
-      return "1=0";
-
-    }
-
-
-    return (
-      clauses.length
-        ? clauses.join(
-            " AND "
-          )
-        : "1=1"
-    );
-
-  }
-
-
-  function buildAnalysisWhere() {
-
-    const filters =
-      buildCurrentFilterWhere();
-
-
-    if (
-      filters === "1=0"
-    ) {
-
-      return "1=0";
-
-    }
-
-
-    if (
-      filters === "1=1"
-    ) {
-
-      return PRIVATE_RESIDENCE_WHERE;
-
-    }
-
-
-    return (
-      PRIVATE_RESIDENCE_WHERE +
-      " AND (" +
-      filters +
-      ")"
-    );
-
-  }
-
-
-  function addCheckboxClause(
-    clauses,
-    field,
-    selector
-  ) {
-
-    const all =
-      document.querySelectorAll(
-        selector
-      );
-
-
-    const checked =
-      document.querySelectorAll(
-        selector +
-        ":checked"
-      );
-
-
-    if (
-      checked.length === 0 ||
-      checked.length === all.length
-    ) {
-
-      return;
-
-    }
-
-
-    const values =
-      Array.from(
-        checked
-      ).map(
-        function (
-          item
-        ) {
-
-          return (
-            "'" +
-            escapeSql(
-              item.value
-            ) +
-            "'"
-          );
-
+        if (geometry.centroid) {
+            return geometry.centroid;
         }
-      );
 
-
-    clauses.push(
-      field +
-      " IN (" +
-      values.join(",") +
-      ")"
-    );
-
-  }
-
-
-  // =========================================================
-  // APPLY FILTERS
-  // =========================================================
-
-  async function applyFilters() {
-
-    facilitiesLayerView.filter = {
-
-      where:
-        buildCurrentFilterWhere()
-
-    };
-
-
-    clearSelection();
-    refreshList(true);
-
-    await updateResultCount();
-
-
-    refreshSportIcons();
-
-
-    if (
-      analysisMode ===
-      "catchment" &&
-      lastCatchmentPoint
-    ) {
-
-      runCatchment(
-        lastCatchmentPoint
-      );
+        return geometry.extent
+            ? geometry.extent.center
+            : null;
 
     }
 
+    function deduplicateFeatures(features) {
 
-    if (
-      analysisMode ===
-      "lens"
-    ) {
+        const ids = new Set();
 
-      runFocusSearch();
+        return features.filter(feature => {
 
-    }
+            const id = feature.attributes.OBJECTID;
 
-
-    if (
-      analysisMode ===
-      "coverage"
-    ) {
-
-      refreshCoverage();
-
-    }
-
-  }
-
-
-  document
-    .getElementById(
-      "selectAllFilters"
-    )
-    .addEventListener(
-      "click",
-      function () {
-
-        document
-          .querySelectorAll(
-            ".sport-filter, .owner-filter, .surface-filter, .floodlight-filter"
-          )
-          .forEach(
-            function (
-              item
-            ) {
-
-              item.checked =
-                true;
-
+            if (ids.has(id)) {
+                return false;
             }
-          );
 
+            ids.add(id);
 
-        applyFilters();
+            return true;
 
-      }
-    );
-
-
-  document
-    .getElementById(
-      "deselectAllFilters"
-    )
-    .addEventListener(
-      "click",
-      function () {
-
-        document
-          .querySelectorAll(
-            ".sport-filter, .owner-filter, .surface-filter, .floodlight-filter"
-          )
-          .forEach(
-            function (
-              item
-            ) {
-
-              item.checked =
-                false;
-
-            }
-          );
-
-
-        applyFilters();
-
-      }
-    );
-
-
-  // =========================================================
-  // PUBLIC FACILITY COUNT
-  // =========================================================
-
-  async function updateResultCount() {
-
-    const query =
-      facilitiesLayer.createQuery();
-
-
-    query.where =
-      buildAnalysisWhere();
-
-
-    const count =
-      await facilitiesLayer.queryFeatureCount(
-        query
-      );
-
-
-    resultCount.textContent =
-      count.toLocaleString(
-        "en-IE"
-      ) +
-      " facilities";
-
-  }
-
-
-  // =========================================================
-  // SPORT ICONS
-  // =========================================================
-
-  function blackIcon(file){
-    if(iconCache.has(file))return iconCache.get(file);
-    const p=new Promise(resolve=>{const img=new Image();img.onload=()=>{try{const c=document.createElement('canvas');c.width=img.naturalWidth;c.height=img.naturalHeight;const ctx=c.getContext('2d');ctx.drawImage(img,0,0);ctx.globalCompositeOperation='source-in';ctx.fillStyle='#000000';ctx.fillRect(0,0,c.width,c.height);resolve(c.toDataURL('image/png'));}catch(e){console.warn('Cannot recolour icon',file,e);resolve(null);}};img.onerror=()=>{console.warn('Icon missing',file);resolve(null);};img.src=new URL(file,document.baseURI).href;});iconCache.set(file,p);return p;
-  }
-
-  async function refreshSportIcons() {
-
-    const requestId =
-      ++sportIconRequestId;
-
-
-    sportIconLayer.removeAll();
-
-
-    if (
-      !view.extent ||
-      listOpen ||
-      view.zoom <
-      SPORT_ICON_MIN_ZOOM
-    ) {
-
-      return;
+        });
 
     }
 
+    function countByField(features, field) {
 
-    const availableSports =
-      Object.keys(
-        sportIcons
-      );
+        const counts = Object.create(null);
 
+        features.forEach(feature => {
 
-    if (
-      availableSports.length ===
-      0
-    ) {
+            const value =
+                cleanValue(feature.attributes[field]);
 
-      return;
+            counts[value] =
+                (counts[value] || 0) + 1;
 
-    }
+        });
 
-
-    const iconSportsSql =
-      availableSports
-        .map(
-          function (
-            sport
-          ) {
-
-            return (
-              "'" +
-              escapeSql(
-                sport
-              ) +
-              "'"
-            );
-
-          }
-        )
-        .join(
-          ","
-        );
-
-
-    const query =
-      facilitiesLayer.createQuery();
-
-
-    query.geometry =
-      view.extent;
-
-
-    query.spatialRelationship =
-      "intersects";
-
-
-    const currentWhere =
-      buildAnalysisWhere();
-
-
-    if (
-      currentWhere ===
-      "1=0"
-    ) {
-
-      return;
+        return counts;
 
     }
 
-
-    query.where =
-      "(" +
-      currentWhere +
-      ")" +
-      " AND Sport IN (" +
-      iconSportsSql +
-      ")";
-
-
-    query.outSpatialReference = view.spatialReference;
-    query.returnGeometry =
-      true;
-
-
-    query.outFields = [
-      "OBJECTID",
-      "Sport"
-    ];
-
-
-    try {
-
-      const response =
-        await facilitiesLayer.queryFeatures(
-          query
-        );
-
-
-      if (
-        requestId !==
-        sportIconRequestId
-      ) {
-
-        return;
-
-      }
-
-
-      const urls = new globalThis.Map(await Promise.all([...new Set(response.features.map(chooseSportIcon).filter(Boolean))].map(async file => [file, await blackIcon(file)])));
-      if (requestId !== sportIconRequestId || listOpen) return;
-      const graphics =
-        [];
-
-
-      response.features.forEach(
-        function (
-          feature
-        ) {
-
-          if (
-            !feature.geometry ||
-            !feature.geometry.extent
-          ) {
-
-            return;
-
-          }
-
-
-          const icon =
-            urls.get(chooseSportIcon(feature));
-
-
-          if (!icon) {
-
-            return;
-
-          }
-
-
-          const centre =
-            getGeometryCentre(
-              feature.geometry
-            );
-
-
-          if (!centre) {
-
-            return;
-
-          }
-
-
-          /*
-            Convert polygon extent to screen pixels.
-          */
-
-          const extent =
-            feature.geometry.extent;
-
-
-          const topLeft =
-            view.toScreen(
-
-              new Point({
-
-                x:
-                  extent.xmin,
-
-                y:
-                  extent.ymax,
-
-                spatialReference:
-                  extent.spatialReference
-
-              })
-
-            );
-
-
-          const bottomRight =
-            view.toScreen(
-
-              new Point({
-
-                x:
-                  extent.xmax,
-
-                y:
-                  extent.ymin,
-
-                spatialReference:
-                  extent.spatialReference
-
-              })
-
-            );
-
-
-          if (
-            !topLeft ||
-            !bottomRight
-          ) {
-
-            return;
-
-          }
-
-
-          const polygonWidth =
-            Math.abs(
-              bottomRight.x -
-              topLeft.x
-            );
-
-
-          const polygonHeight =
-            Math.abs(
-              bottomRight.y -
-              topLeft.y
-            );
-
-
-          const smallestDimension =
-            Math.min(
-              polygonWidth,
-              polygonHeight
-            );
-
-
-          /*
-            Icon stays comfortably inside the polygon
-            bounding box.
-          */
-
-          const calculatedSize =
-            smallestDimension *
-            SPORT_ICON_POLYGON_RATIO;
-
-
-          const iconSize =
-            Math.min(
-              SPORT_ICON_MAX_SIZE,
-              calculatedSize
-            );
-
-
-          /*
-            If it would be too tiny, don't show it yet.
-            It appears automatically as the map zooms in.
-          */
-
-          if (
-            iconSize <
-            SPORT_ICON_MIN_SIZE
-          ) {
-
-            return;
-
-          }
-
-
-          graphics.push(
-
-            new Graphic({
-
-              geometry:
-                centre,
-
-
-              symbol: {
-
-                type:
-                  "picture-marker",
-
-
-                url:
-                  icon,
-
-
-                width:
-                  iconSize +
-                  "px",
-
-
-                height:
-                  iconSize +
-                  "px"
-
-              }
-
-            })
-
-          );
-
-        }
-      );
-
-
-      if (
-        requestId !==
-        sportIconRequestId
-      ) {
-
-        return;
-
-      }
-
-
-      sportIconLayer.addMany(
-        graphics
-      );
-
-    }
-    catch (
-      error
-    ) {
-
-      console.error(
-        "SPORT ICON ERROR:",
-        error
-      );
-
-    }
-
-  }
-
-
-  function chooseSportIcon(
-    feature
-  ) {
-
-    const sport =
-      feature.attributes.Sport;
-
-
-    const options =
-      sportIcons[
-        sport
-      ];
-
-
-    if (
-      !options ||
-      options.length ===
-      0
-    ) {
-
-      return null;
-
-    }
-
-
-    const objectId =
-      Number(
-        feature.attributes.OBJECTID
-      ) ||
-      0;
-
-
-    /*
-      Deterministic rotation.
-
-      If there are two images, facilities alternate
-      between them consistently.
-    */
-
-    const index =
-      Math.abs(
-        objectId
-      ) %
-      options.length;
-
-
-    return (
-      options[
-        index
-      ]
-    );
-
-  }
-
-
-  // =========================================================
-  // CONTROLS
-  // =========================================================
-
-  function setList(open){
-    listOpen=open;const mapSurface=$('mapSurface');mapSurface.classList.toggle('is-hidden',open);mapSurface.inert=open;if(open)mapSurface.setAttribute('aria-hidden','true');else mapSurface.removeAttribute('aria-hidden');hide('listPanel',!open);$('mapViewButton').setAttribute('aria-pressed',String(!open));$('listViewButton').setAttribute('aria-pressed',String(open));
-    if(open){++sportIconRequestId;sportIconLayer.removeAll();$('listHeading').focus();refreshList(true);}else{++listSeq;++listPageSeq;listLoading=false;$('mapViewButton').focus();refreshSportIcons();}
-  }
-  function pageControls(){const pages=Math.max(1,Math.ceil(listIds.length/LIST_PAGE_SIZE));text('listPage',`Page ${listPage+1} of ${pages}`);$('listPrevious').disabled=listLoading||listPage===0;$('listNext').disabled=listLoading||listPage+1>=pages;}
-  function setListBusy(b){listLoading=b;$('listResults').setAttribute('aria-busy',String(b));pageControls();}
-  function listError(e){console.error('Facility list',e);$('listResults').replaceChildren();text('listStatus','Unable to load facilities. Change the map area or reopen List View to try again.');listKey='';setListBusy(false);}
-  async function refreshList(force=false){
-    if(!ready||!listOpen||!view.extent)return;const e=view.extent.clone(),where=buildAnalysisWhere();const key=[e.xmin,e.ymin,e.xmax,e.ymax,where].join('|');if(!force&&key===listKey)return;listKey=key;const seq=++listSeq;++listPageSeq;listPage=0;listIds=[];listWhere=where;listExtent=e;setListBusy(true);$('listResults').replaceChildren();text('listStatus','Loading facilities in the current map area…');
-    try{const q=makeQuery(e,where,['OBJECTID'],false);const ids=await facilitiesLayer.queryObjectIds(q);if(seq!==listSeq||!listOpen)return;listIds=[...new Set(ids || [])].sort((a,b)=>Number(a)-Number(b));await renderListPage();}catch(e){if(seq===listSeq&&listOpen)listError(e);}
-  }
-  async function renderListPage(){
-    if(!listOpen)return;const seq=++listPageSeq,base=listSeq,current=()=>seq===listPageSeq&&base===listSeq&&listOpen;setListBusy(true);const start=listPage*LIST_PAGE_SIZE,ids=listIds.slice(start,start+LIST_PAGE_SIZE);$('listResults').replaceChildren();
-    if(!ids.length){text('listStatus','0 facilities in the current map area.');$('listResults').textContent='No matching facilities. Try zooming out or changing the filters.';setListBusy(false);return;}
-    try{const q=makeQuery(listExtent,listWhere,fields,true);q.objectIds=ids;const r=await facilitiesLayer.queryFeatures(q);if(!current())return;if(r.exceededTransferLimit)throw Error('List page exceeded service record limit');const byId=new globalThis.Map(r.features.map(f=>[String(f.attributes.OBJECTID),f]));const ol=document.createElement('ol');ol.className='facility-list';ol.start=start+1;ol.setAttribute('aria-label','Facilities on this page');
-      for(const id of ids){const f=byId.get(String(id));if(!f)continue;const a=f.attributes,li=document.createElement('li'),h=document.createElement('h3');h.textContent=facilityName(a);li.append(h);const dl=document.createElement('dl');for(const [k,v] of [['Sport',displaySport(a.Sport)],['Facility type',clean(a.Infrastructure_Type)],['Ownership',clean(a.Owner)],['Local Authority',titleCase(a.Local_Authority)],['Surface',clean(a.Surface)],['Floodlights',flood(a.Floodlights)]]){const div=document.createElement('div'),dt=document.createElement('dt'),dd=document.createElement('dd');dt.textContent=k;dd.textContent=v;div.append(dt,dd);dl.append(div);}li.append(dl);const actions=document.createElement('div');actions.className='row-actions';const detail=document.createElement('button');detail.textContent='View details';detail.setAttribute('aria-label',`View details for ${facilityName(a)}, ${displaySport(a.Sport)}`);detail.onclick=()=>{setMode('normal');selectFacilities([f]);$('rightPanelHeading').focus();};const zoom=document.createElement('button');zoom.textContent='Zoom to facility';zoom.setAttribute('aria-label',`Zoom to ${facilityName(a)}, ${displaySport(a.Sport)}`);zoom.onclick=()=>{setMode('normal');selectFacilities([f]);setList(false);zoomFeature(f);};actions.append(detail,zoom);li.append(actions);ol.append(li);}
-      if(!current())return;$('listResults').append(ol);text('listStatus',`${num(listIds.length)} facilities in the current map area. Showing ${num(start+1)}–${num(Math.min(start+ids.length,listIds.length))}.`);setListBusy(false);
-    }catch(e){if(current())listError(e);}
-  }
-  function go(target){return view.goTo(target,{animate:false}).then(()=>{if(listOpen)refreshList();}).catch(e=>{if(e.name!=='AbortError')console.error(e);});}
-  function zoomFeature(f){if(f?.geometry)go(f.geometry.extent?f.geometry.extent.expand(2.2):f.geometry);}
-  function home(){go({center:IRELAND_CENTER,zoom:IRELAND_ZOOM});}
-  function pan(dx,dy){if(!view.extent)return;const e=view.extent.clone();go(e.offset(dx*e.width*.5,dy*e.height*.5));}
-  function setupListControls() {
-    view.watch("extent",()=>{ if (listOpen && view.stationary) refreshList(); });
-    $('mapViewButton').onclick=()=>setList(false);
-    $('listViewButton').onclick=()=>{setMode('normal');closeMobilePanels();setList(true);};
-    $('listZoomIn').onclick=()=>go({center:view.center,zoom:view.zoom+1});
-    $('listZoomOut').onclick=()=>go({center:view.center,zoom:Math.max(6,view.zoom-1)});
-    $('listHome').onclick=home;
-    $('listNorth').onclick=()=>pan(0,1);$('listSouth').onclick=()=>pan(0,-1);$('listEast').onclick=()=>pan(1,0);$('listWest').onclick=()=>pan(-1,0);
-    $('listPrevious').onclick=()=>{if(!listLoading&&listPage>0){listPage--;renderListPage();$('listHeading').focus();}};
-    $('listNext').onclick=()=>{if(!listLoading&&(listPage+1)*LIST_PAGE_SIZE<listIds.length){listPage++;renderListPage();$('listHeading').focus();}};
-    if(SUGGEST_CHANGES_URL){$('suggestButton').setAttribute('aria-disabled','false');hide('suggestStatus');$('suggestButton').onclick=()=>window.open(SUGGEST_CHANGES_URL,'_blank','noopener,noreferrer');}
-    for (const [button, panel] of [['moreSportsButton','moreSportFilters'],['ownerFilterButton','ownerFilters'],['surfaceFilterButton','surfaceFilters'],['floodlightFilterButton','floodlightFilters']]) {
-      $(button).setAttribute('aria-controls',panel);$(button).setAttribute('aria-expanded','false');$(button).addEventListener('click',()=>$(button).setAttribute('aria-expanded',String(!$(panel).classList.contains('hidden'))));
-    }
-  }
-  function setupControls() {
-
-    normalModeButton.addEventListener(
-      "click",
-      function () {
-
-        setMode(
-          "normal"
-        );
-
-      }
-    );
-
-
-    catchmentModeButton.addEventListener(
-      "click",
-      function () {
-
-        setMode(
-          "catchment"
-        );
-
-      }
-    );
-
-
-    lensModeButton.addEventListener(
-      "click",
-      function () {
-
-        setMode(
-          "lens"
-        );
-
-      }
-    );
-
-
-    coverageModeButton.addEventListener(
-      "click",
-      function () {
-
-        setMode(
-          "coverage"
-        );
-
-      }
-    );
-
-
-    lensRadiusSelect.addEventListener(
-      "change",
-      function () {
-
-        lensRadiusKm =
-          Number(
-            lensRadiusSelect.value
-          );
-
-
-        lensRadiusLabel.textContent =
-          lensRadiusKm +
-          " km";
-
-
-        updateLensSize();
-
-
-        runFocusSearch();
-
-      }
-    );
-
-
-    coverageSportSelect.addEventListener(
-      "change",
-      function () {
-
-        coverageSport =
-          coverageSportSelect.value;
-
-
-        refreshCoverage();
-
-      }
-    );
-
-
-    coverageRadiusSelect.addEventListener(
-      "change",
-      function () {
-
-        coverageRadiusKm =
-          Number(
-            coverageRadiusSelect.value
-          );
-
-
-        refreshCoverage();
-
-      }
-    );
-
-
-    focusBreakdownField.addEventListener(
-      "change",
-      renderFocusBreakdown
-    );
-
-
-    focusResultsLimit.addEventListener(
-      "change",
-      renderFocusBreakdown
-    );
-
-
-    document
-      .getElementById(
-        "clearAnalysisButton"
-      )
-      .addEventListener(
-        "click",
-        clearAnalysis
-      );
-
-
-    document
-      .getElementById(
-        "homeButton"
-      )
-      .addEventListener(
-        "click",
-        function () {
-
-          view.goTo({
-
-            center:
-              IRELAND_CENTER,
-
-            zoom:
-              IRELAND_ZOOM
-
-          });
-
-        }
-      );
-
-
-    document
-      .getElementById(
-        "zoomToFacility"
-      )
-      .addEventListener(
-        "click",
-        function () {
-
-          if (
-            !selectedGraphic
-          ) {
-
-            return;
-
-          }
-
-
-          if (listOpen) setList(false);
-          view.goTo(
-
-            selectedGraphic.geometry.extent
-              ? selectedGraphic.geometry.extent.expand(
-                  2.2
-                )
-              : selectedGraphic.geometry
-
-          );
-
-        }
-      );
-
-
-    document
-      .getElementById(
-        "closeDetails"
-      )
-      .addEventListener(
-        "click",
-        function () {
-
-          if (
-            analysisMode ===
-            "normal"
-          ) {
-
-            clearSelection();
-
-
-            showNormalPanel();
-
-          }
-
-
-          if (
-            analysisMode ===
-            "catchment"
-          ) {
-
-            clearAnalysis();
-
-          }
-
-        }
-      );
-
-  }
-
-
-  // =========================================================
-  // MODES
-  // =========================================================
-
-  function setMode(
-    mode
-  ) {
-
-    if (listOpen && mode !== "normal") setList(false);
-    analysisMode =
-      mode;
-    ++catchmentRequestId; ++lensRequestId; ++coverageRequestId;
-    clearTimeout(lensRefreshTimer);
-
-
-    [
-      normalModeButton,
-      catchmentModeButton,
-      lensModeButton,
-      coverageModeButton
-    ].forEach(
-      function (
-        button
-      ) {
-
-        button.classList.remove(
-          "active"
-        );
-
-      }
-    );
-
-
-    lensControls.classList.add(
-      "hidden"
-    );
-
-
-    coverageControls.classList.add(
-      "hidden"
-    );
-
-
-    hideFixedLens();
-
-
-    analysisLayer.removeAll();
-
-
-    coverageLayer.removeAll();
-
-
-    focusBreakdownControls.classList.add(
-      "hidden"
-    );
-
-
-    if (
-      mode ===
-      "normal"
-    ) {
-
-      normalModeButton.classList.add(
-        "active"
-      );
-
-
-      mapAnalysisBadge.classList.add(
-        "hidden"
-      );
-
-
-      analysisModeStatus.textContent =
-        "Map Search enabled.";
-
-
-      showNormalPanel();
-
-    }
-
-
-    if (
-      mode ===
-      "catchment"
-    ) {
-
-      catchmentModeButton.classList.add(
-        "active"
-      );
-
-
-      mapAnalysisBadge.textContent =
-        "Catchment Area — click a location";
-
-
-      mapAnalysisBadge.classList.remove(
-        "hidden"
-      );
-
-
-      analysisModeStatus.textContent =
-        "Click a location to calculate 1, 2, 4 and 8 km catchments.";
-
-
-      if (
-        lastCatchmentPoint
-      ) {
-
-        runCatchment(
-          lastCatchmentPoint
-        );
-
-      }
-      else {
-
-        showAnalysisMessage(
-          "Catchment Area",
-          "Click a point on the map."
-        );
-
-      }
-
-    }
-
-
-    if (
-      mode ===
-      "lens"
-    ) {
-
-      lensModeButton.classList.add(
-        "active"
-      );
-
-
-      lensControls.classList.remove(
-        "hidden"
-      );
-
-
-      showFixedLens();
-
-
-      mapAnalysisBadge.textContent =
-        "Focus Search";
-
-
-      mapAnalysisBadge.classList.remove(
-        "hidden"
-      );
-
-
-      analysisModeStatus.textContent =
-        "Move the map beneath the fixed focus area.";
-
-
-      updateLensSize();
-
-
-      runFocusSearch();
-
-    }
-
-
-    if (
-      mode ===
-      "coverage"
-    ) {
-
-      coverageModeButton.classList.add(
-        "active"
-      );
-
-
-      coverageControls.classList.remove(
-        "hidden"
-      );
-
-
-      mapAnalysisBadge.textContent =
-        "Coverage Gaps";
-
-
-      mapAnalysisBadge.classList.remove(
-        "hidden"
-      );
-
-
-      analysisModeStatus.textContent =
-        "Choose a sport and radius to identify areas outside facility coverage.";
-
-
-      showAnalysisMessage(
-        "Coverage Gaps",
-        "Choose a sport and coverage radius."
-      );
-
-
-      refreshCoverage();
-
-    }
-
-  }
-
-
-  // =========================================================
-  // MAP CLICK
-  // =========================================================
-
-  view.on(
-    "click",
-    function (
-      event
-    ) {
-
-      if (
-        analysisMode ===
-        "catchment"
-      ) {
-
-        runCatchment(
-          event.mapPoint
-        );
-
-
-        openMobilePanel(
-          "details"
-        );
-
-
-        return;
-
-      }
-
-
-      if (
-        analysisMode !==
-        "normal"
-      ) {
-
-        return;
-
-      }
-
-
-      selectFacilityFromClick(
-        event
-      );
-
-    }
-  );
-
-
-  // =========================================================
-  // MAP SEARCH
-  // =========================================================
-
-  async function selectFacilityFromClick(
-    event
-  ) {
-
-    const clickedPoint =
-      event.mapPoint;
-
-
-    const topLeft =
-      view.toMap({
-
-        x:
-          event.x -
-          CLICK_TOLERANCE_PIXELS,
-
-        y:
-          event.y -
-          CLICK_TOLERANCE_PIXELS
-
-      });
-
-
-    const bottomRight =
-      view.toMap({
-
-        x:
-          event.x +
-          CLICK_TOLERANCE_PIXELS,
-
-        y:
-          event.y +
-          CLICK_TOLERANCE_PIXELS
-
-      });
-
-
-    if (
-      !topLeft ||
-      !bottomRight
-    ) {
-
-      return;
-
-    }
-
-
-    const extent =
-      new Extent({
-
-        xmin:
-          Math.min(
-            topLeft.x,
-            bottomRight.x
-          ),
-
-        ymin:
-          Math.min(
-            topLeft.y,
-            bottomRight.y
-          ),
-
-        xmax:
-          Math.max(
-            topLeft.x,
-            bottomRight.x
-          ),
-
-        ymax:
-          Math.max(
-            topLeft.y,
-            bottomRight.y
-          ),
-
-        spatialReference:
-          view.spatialReference
-
-      });
-
-
-    const query =
-      facilitiesLayer.createQuery();
-
-
-    query.geometry =
-      extent;
-
-
-    query.spatialRelationship =
-      "intersects";
-
-
-    query.where =
-      buildAnalysisWhere();
-
-
-    query.returnGeometry =
-      true;
-
-
-    query.outFields =
-      ["*"];
-
-
-    const response =
-      await facilitiesLayer.queryFeatures(
-        query
-      );
-
-
-    const nearby =
-      response.features ||
-      [];
-
-
-    if (
-      nearby.length ===
-      0
-    ) {
-
-      clearSelection();
-
-      return;
-
-    }
-
-
-    const overlapping =
-      nearby.filter(
-        function (
-          feature
-        ) {
-
-          try {
-
-            return (
-              geometryEngine.intersects(
-                feature.geometry,
-                clickedPoint
-              )
-            );
-
-          }
-          catch {
-
-            return false;
-
-          }
-
-        }
-      );
-
-
-    if (
-      overlapping.length >
-      0
-    ) {
-
-      overlapping.sort(
-        function (
-          a,
-          b
-        ) {
-
-          return (
-            getPolygonArea(
-              a.geometry
-            ) -
-            getPolygonArea(
-              b.geometry
-            )
-          );
-
-        }
-      );
-
-
-      selectFacilities(
-        overlapping
-      );
-
-
-      return;
-
-    }
-
-
-    let nearest =
-      nearby[0];
-
-
-    let shortest =
-      Infinity;
-
-
-    nearby.forEach(
-      function (
-        feature
-      ) {
+    function getPolygonArea(geometry) {
 
         try {
 
-          const distance =
-            geometryEngine.distance(
-              clickedPoint,
-              feature.geometry,
-              "meters"
+            return Math.abs(
+                geometryEngine.geodesicArea(
+                    geometry,
+                    "square-meters"
+                )
             );
 
+        } catch {
 
-          if (
-            distance <
-            shortest
-          ) {
-
-            shortest =
-              distance;
-
-
-            nearest =
-              feature;
-
-          }
+            return Infinity;
 
         }
-        catch {
-          // continue
-        }
-
-      }
-    );
-
-
-    selectFacilities(
-      [nearest]
-    );
-
-  }
-
-
-  // =========================================================
-  // CATCHMENT AREA
-  // =========================================================
-
-  async function runCatchment(
-    point
-  ) {
-
-    if (!point) {
-
-      return;
 
     }
 
+    function createSvg(type) {
 
-    lastCatchmentPoint =
-      point;
+        return document.createElementNS(
+            "http://www.w3.org/2000/svg",
+            type
+        );
 
+    }
 
-    const requestId =
-      ++catchmentRequestId;
+    // =====================================================
+    // RENDERER
+    // =====================================================
 
+    const rendererInfos =
+        Object.entries(sportColours).map(([sport, colour]) => {
 
-    analysisLayer.removeAll();
+            const pool =
+                sport === "Swimming Indoor" ||
+                sport === "Swimming Outdoor";
 
+            return {
 
-    const buffers =
-      CATCHMENT_RADII.map(
-        function (
-          radius
-        ) {
+                value: sport,
 
-          return (
-            geometryEngine.geodesicBuffer(
-              point,
-              radius,
-              "kilometers"
-            )
-          );
+                symbol: {
 
-        }
-      );
+                    type: "simple-fill",
 
+                    color: [
+                        ...colour,
+                        pool ? 0.72 : 0.44
+                    ],
 
-    buffers
-      .slice()
-      .reverse()
-      .forEach(
-        function (
-          buffer
-        ) {
+                    outline: {
 
-          analysisLayer.add(
+                        color: [...colour, 1],
 
-            new Graphic({
+                        width: pool ? 5 : 2
 
-              geometry:
-                buffer,
+                    }
 
+                }
 
-              symbol: {
+            };
 
-                type:
-                  "simple-fill",
+        });
 
+    // =====================================================
+    // GRAPHICS LAYERS
+    // =====================================================
 
-                color: [
-                  0,
-                  140,
-                  105,
-                  0.035
-                ],
+    const coverageLayer = new GraphicsLayer();
 
+    const sportIconLayer = new GraphicsLayer({
+
+        title: "Sport icons",
+
+        opacity: 1
+
+    });
+
+    const analysisLayer = new GraphicsLayer();
+
+    const selectionGraphicsLayer =
+        new GraphicsLayer({
+
+            title: "Selected facilities"
+
+        });
+
+    // =====================================================
+    // FACILITIES LAYER
+    // =====================================================
+
+    const facilitiesLayer = new FeatureLayer({
+
+        url: FACILITIES_URL,
+
+        definitionExpression: PRIVATE_RESIDENCE_WHERE,
+
+        outFields: [
+
+            "OBJECTID",
+            "Sport",
+            "Infrastructure_Type",
+            "Surface",
+            "Floodlights",
+            "Owner",
+            "Facility_Size",
+            "Owner_Name",
+            "Quality",
+            "Local_Authority",
+            "LEA",
+            "Multi_Use",
+            "Area_msq",
+            "Pool_Length",
+            "Pool_Breadth"
+
+        ],
+
+        popupEnabled: false,
+
+        renderer: {
+
+            type: "unique-value",
+
+            field: "Sport",
+
+            uniqueValueInfos: rendererInfos,
+
+            defaultSymbol: {
+
+                type: "simple-fill",
+
+                color: [145, 145, 145, 0.27],
 
                 outline: {
 
-                  color: [
-                    0,
-                    115,
-                    85,
-                    0.9
-                  ],
+                    color: [100, 100, 100, 1],
 
-
-                  width:
-                    1.7
+                    width: 1.5
 
                 }
 
-              }
+            }
+
+        }
+
+    });
+
+    // =====================================================
+    // MAP
+    // =====================================================
+
+    const osm = new OpenStreetMapLayer({
+
+        opacity: OSM_OPACITY
+
+    });
+
+    const map = new Map({
+
+        basemap: new Basemap({
+
+            baseLayers: [osm]
+
+        }),
+
+        layers: [
+
+            coverageLayer,
+            facilitiesLayer,
+            sportIconLayer,
+            analysisLayer,
+            selectionGraphicsLayer
+
+        ]
+
+    });
+
+    const view = new MapView({
+
+        container: "viewDiv",
+
+        map: map,
+
+        center: IRELAND_CENTER,
+
+        zoom: IRELAND_ZOOM,
+
+        constraints: {
+
+            minZoom: 6
+
+        }
+
+    });
+
+    const search = new Search({
+
+        view: view,
+
+        locationEnabled: false
+
+    });
+
+    view.ui.add(search, "top-right");
+
+    // =====================================================
+    // STATE
+    // =====================================================
+
+    let facilitiesLayerView = null;
+
+    let selectedGraphics = [];
+    let selectedIndex = 0;
+    let selectedGraphic = null;
+    let highlightHandle = null;
+
+    let analysisMode = "normal";
+
+    let lastCatchmentPoint = null;
+    let catchmentRequestId = 0;
+
+    let lensRadiusKm = 2;
+    let lensRequestId = 0;
+    let lensRefreshTimer = null;
+    let lastFocusFeatures = [];
+
+    let coverageSport = "";
+    let coverageRadiusKm = 1;
+    let coverageRequestId = 0;
+
+    let sportIconRequestId = 0;
+
+    let allSportValues = [];
+
+    let selectionRequestId = 0;
+    let countRequestId = 0;
+
+    // Live list state
+
+    let listOpen = false;
+    let listPage = 0;
+    let listCount = 0;
+    let listLoading = false;
+
+    let listSeq = 0;
+    let listPageSeq = 0;
+    let listSelectionSeq = 0;
+
+    let listExtent = null;
+    let listWhere = "";
+    let listKey = "";
+    let listTimer = null;
+
+    const iconCache = new globalThis.Map();
+
+    const listFields = [
+
+        "OBJECTID",
+        "Owner_Name",
+        "Sport",
+        "Infrastructure_Type",
+        "Owner",
+        "Local_Authority",
+        "Surface",
+        "Floodlights"
+
+    ];
+
+    const mobileQuery =
+        window.matchMedia("(max-width: 900px)");
+
+    const filterPanel =
+        document.querySelector(".filter-panel");
+
+    const detailsPanel =
+        document.querySelector(".details-panel");
+
+    // =====================================================
+    // QUERY HELPER
+    // =====================================================
+
+    function makeQuery(
+        geometry,
+        where,
+        outFields,
+        returnGeometry = true
+    ) {
+
+        const query = facilitiesLayer.createQuery();
+
+        query.where = where;
+
+        if (geometry) {
+
+            query.geometry = geometry;
+
+            query.spatialRelationship = "intersects";
+
+        }
+
+        query.outFields = outFields;
+
+        query.returnGeometry = returnGeometry;
+
+        query.outSpatialReference = view.spatialReference;
+
+        return query;
+
+    }
+
+    // =====================================================
+    // ADD LIVE LIST CSS
+    //
+    // This allows the existing style.css to remain unchanged.
+    // =====================================================
+
+    function installLiveListStyles() {
+
+        const style = document.createElement("style");
+
+        style.id = "liveListStyles";
+
+        style.textContent = `
+
+            .details-panel .list-panel {
+
+                position: relative;
+                inset: auto;
+                z-index: auto;
+                overflow: visible;
+                background: white;
+                padding: 14px;
+
+            }
+
+            .details-panel.list-active #emptyState,
+            .details-panel.list-active #facilityDetails,
+            .details-panel.list-active #analysisDetails {
+
+                display: none !important;
+
+            }
+
+            .details-panel .list-panel h2 {
+
+                font-size: 19px;
+                color: #00664f;
+                margin: 0 0 8px;
+
+            }
+
+            .details-panel .list-panel p {
+
+                font-size: 13px;
+                line-height: 1.5;
+
+            }
+
+            #listStatus {
+
+                padding: 12px;
+                background: #eaf5ef;
+                border: 1px solid #c5dfd3;
+                border-radius: 8px;
+                color: #005d47;
+                font-weight: 700;
+
+            }
+
+            .details-panel .list-navigation {
+
+                display: flex;
+                flex-wrap: wrap;
+                gap: 5px;
+                margin: 12px 0;
+
+            }
+
+            .details-panel .list-navigation button {
+
+                min-height: 36px;
+                padding: 6px 9px;
+                font-size: 12px;
+
+            }
+
+            .details-panel .facility-list {
+
+                display: grid;
+                gap: 10px;
+                padding: 0;
+                margin: 0;
+                list-style: none;
+
+            }
+
+            .details-panel .facility-list li {
+
+                padding: 12px;
+                border: 1px solid #c9ded4;
+                border-radius: 8px;
+                background: #fbfdfc;
+
+            }
+
+            .details-panel .facility-list h3 {
+
+                font-size: 16px;
+                line-height: 1.3;
+                color: #172b23;
+                margin: 0 0 10px;
+                overflow-wrap: anywhere;
+
+            }
+
+            .details-panel .facility-list dl {
+
+                display: grid;
+                grid-template-columns: repeat(2, minmax(0, 1fr));
+                gap: 8px;
+                margin: 0 0 12px;
+                font-size: 12px;
+
+            }
+
+            .details-panel .facility-list dt {
+
+                font-weight: 700;
+                color: #40524a;
+
+            }
+
+            .details-panel .facility-list dd {
+
+                margin: 3px 0 0;
+                color: #151515;
+                overflow-wrap: anywhere;
+
+            }
+
+            .list-sport-label {
+
+                display: inline-block;
+                margin-bottom: 10px;
+                padding: 5px 9px;
+                border-radius: 5px;
+                background: #e7f2eb;
+                color: #005d47;
+                font-weight: 700;
+                font-size: 12px;
+
+            }
+
+            .details-panel .row-actions {
+
+                display: flex;
+                flex-wrap: wrap;
+                gap: 6px;
+
+            }
+
+            .details-panel .row-actions button {
+
+                flex: 1;
+                min-height: 38px;
+                padding: 7px;
+                border: 1px solid #79a99a;
+                border-radius: 6px;
+                background: white;
+                color: #005d47;
+                font-size: 12px;
+                font-weight: 700;
+
+            }
+
+            .details-panel .row-actions button:hover {
+
+                background: #e7f2eb;
+
+            }
+
+            .details-panel .pagination {
+
+                display: flex;
+                flex-wrap: wrap;
+                align-items: center;
+                justify-content: space-between;
+                gap: 6px;
+                margin: 14px 0;
+
+            }
+
+            .details-panel .pagination button {
+
+                font-size: 11px;
+                padding: 7px;
+
+            }
+
+            #listResults[aria-busy="true"] {
+
+                opacity: 0.55;
+
+            }
+
+            #listResults[aria-busy="true"] button {
+
+                cursor: wait;
+
+            }
+
+            .map-surface {
+
+                visibility: visible;
+                pointer-events: auto;
+
+            }
+
+            @media (max-width: 900px) {
+
+                .details-panel.list-active {
+
+                    max-height: 50dvh;
+
+                }
+
+                .details-panel .list-panel {
+
+                    padding: 12px;
+
+                }
+
+                .details-panel .row-actions button {
+
+                    min-height: 44px;
+
+                }
+
+            }
+
+        `;
+
+        document.head.appendChild(style);
+
+    }
+
+    // =====================================================
+    // INITIALISE
+    // =====================================================
+
+    view.when(async function () {
+
+        await facilitiesLayer.load();
+
+        facilitiesLayerView =
+            await view.whenLayerView(facilitiesLayer);
+
+        installLiveListStyles();
+
+        buildSportFilters();
+
+        buildDomainFilter(
+            "Owner",
+            $("ownerFilters"),
+            "owner-filter"
+        );
+
+        buildDomainFilter(
+            "Surface",
+            $("surfaceFilters"),
+            "surface-filter"
+        );
+
+        buildDomainFilter(
+            "Floodlights",
+            $("floodlightFilters"),
+            "floodlight-filter"
+        );
+
+        buildLegend();
+
+        buildCoverageSportList();
+
+        setupDropdowns();
+
+        setupControls();
+
+        setupMobilePanels();
+
+        setupListControls();
+
+        setupMapWatchers();
+
+        await updateResultCount();
+
+        refreshSportIcons();
+
+    }).catch(error => {
+
+        console.error("INITIALISATION ERROR:", error);
+
+        text(
+            "resultCount",
+            "Unable to initialise facilities"
+        );
+
+    });
+
+    // =====================================================
+    // FILTERS
+    // =====================================================
+
+    function getField(name) {
+
+        return facilitiesLayer.fields.find(
+            field => field.name === name
+        );
+
+    }
+
+    function buildSportFilters() {
+
+        const field = getField("Sport");
+
+        if (!field || !field.domain) {
+            return;
+        }
+
+        allSportValues =
+            field.domain.codedValues.map(item => ({
+
+                code: item.code,
+
+                name: item.name
+
+            }));
+
+        const mainValues =
+            mainSports.map(item => item.value);
+
+        mainSports.forEach(sport => {
+
+            const match =
+                field.domain.codedValues.find(item =>
+
+                    item.code === sport.value ||
+                    item.name === sport.value
+
+                );
+
+            if (match) {
+
+                addSportCheckbox(
+                    match,
+                    $("mainSportFilters"),
+                    sport.label
+                );
+
+            }
+
+        });
+
+        field.domain.codedValues
+
+            .filter(item =>
+
+                !mainValues.includes(item.code) &&
+                !mainValues.includes(item.name)
+
+            )
+
+            .sort((a, b) =>
+                a.name.localeCompare(b.name)
+            )
+
+            .forEach(item => {
+
+                addSportCheckbox(
+                    item,
+                    $("moreSportFilters"),
+                    item.name
+                );
+
+            });
+
+    }
+
+    function addSportCheckbox(
+        item,
+        container,
+        labelText
+    ) {
+
+        const label =
+            document.createElement("label");
+
+        label.className = "checkbox-item";
+
+        const checkbox =
+            document.createElement("input");
+
+        checkbox.type = "checkbox";
+
+        checkbox.value = item.code;
+
+        checkbox.checked = true;
+
+        checkbox.className = "sport-filter";
+
+        const square =
+            document.createElement("span");
+
+        square.className = "colour-square";
+
+        square.setAttribute(
+            "aria-hidden",
+            "true"
+        );
+
+        const colour =
+            sportColours[item.code] ||
+            sportColours[item.name] ||
+            [145, 145, 145];
+
+        square.style.background =
+            `rgb(${colour.join(",")})`;
+
+        const caption =
+            document.createElement("span");
+
+        caption.textContent = labelText;
+
+        label.append(
+            checkbox,
+            square,
+            caption
+        );
+
+        checkbox.addEventListener(
+            "change",
+            applyFilters
+        );
+
+        container.appendChild(label);
+
+    }
+
+    function buildDomainFilter(
+        fieldName,
+        container,
+        className
+    ) {
+
+        const field = getField(fieldName);
+
+        if (!field || !field.domain) {
+            return;
+        }
+
+        field.domain.codedValues.forEach(item => {
+
+            if (
+                fieldName === "Owner" &&
+                (
+                    item.code === "Private Residence" ||
+                    item.name === "Private Residence"
+                )
+            ) {
+
+                return;
+
+            }
+
+            const label =
+                document.createElement("label");
+
+            label.className = "checkbox-item";
+
+            const checkbox =
+                document.createElement("input");
+
+            checkbox.type = "checkbox";
+
+            checkbox.value = item.code;
+
+            checkbox.checked = true;
+
+            checkbox.className = className;
+
+            const caption =
+                document.createElement("span");
+
+            caption.textContent = item.name;
+
+            label.append(
+                checkbox,
+                caption
+            );
+
+            checkbox.addEventListener(
+                "change",
+                applyFilters
+            );
+
+            container.appendChild(label);
+
+        });
+
+    }
+
+    function setupDropdowns() {
+
+        const dropdowns = [
+
+            [
+                "moreSportsButton",
+                "moreSportFilters",
+                "moreSportsArrow"
+            ],
+
+            [
+                "ownerFilterButton",
+                "ownerFilters",
+                "ownerFilterArrow"
+            ],
+
+            [
+                "surfaceFilterButton",
+                "surfaceFilters",
+                "surfaceFilterArrow"
+            ],
+
+            [
+                "floodlightFilterButton",
+                "floodlightFilters",
+                "floodlightFilterArrow"
+            ]
+
+        ];
+
+        dropdowns.forEach(([buttonId, listId, arrowId]) => {
+
+            const button = $(buttonId);
+
+            const list = $(listId);
+
+            button.setAttribute(
+                "aria-controls",
+                listId
+            );
+
+            button.setAttribute(
+                "aria-expanded",
+                String(!list.classList.contains("hidden"))
+            );
+
+            button.addEventListener("click", () => {
+
+                const open =
+                    list.classList.contains("hidden");
+
+                list.classList.toggle(
+                    "hidden",
+                    !open
+                );
+
+                text(
+                    arrowId,
+                    open ? "▴" : "▾"
+                );
+
+                button.setAttribute(
+                    "aria-expanded",
+                    String(open)
+                );
+
+            });
+
+        });
+
+    }
+
+    // =====================================================
+    // LEGEND
+    // =====================================================
+
+    function buildLegend() {
+
+        const legend = $("legendItems");
+
+        legend.replaceChildren();
+
+        mainSports.forEach(sport => {
+
+            const row =
+                document.createElement("div");
+
+            row.className = "legend-item";
+
+            const colourBox =
+                document.createElement("span");
+
+            colourBox.className = "legend-colour";
+
+            const colour =
+                sportColours[sport.value];
+
+            colourBox.style.background =
+                `rgb(${colour.join(",")})`;
+
+            colourBox.setAttribute(
+                "aria-hidden",
+                "true"
+            );
+
+            const caption =
+                document.createElement("span");
+
+            caption.textContent = sport.label;
+
+            row.append(
+                colourBox,
+                caption
+            );
+
+            legend.appendChild(row);
+
+        });
+
+    }
+
+    // =====================================================
+    // FILTER SQL
+    // =====================================================
+
+    function addCheckboxClause(
+        clauses,
+        field,
+        selector
+    ) {
+
+        const all =
+            document.querySelectorAll(selector);
+
+        const checked =
+            document.querySelectorAll(
+                selector + ":checked"
+            );
+
+        if (
+            checked.length === 0 ||
+            checked.length === all.length
+        ) {
+
+            return;
+
+        }
+
+        const values =
+            Array.from(checked).map(item =>
+
+                "'" + escapeSql(item.value) + "'"
+
+            );
+
+        clauses.push(
+
+            field +
+            " IN (" +
+            values.join(",") +
+            ")"
+
+        );
+
+    }
+
+    function buildCurrentFilterWhere() {
+
+        const clauses = [];
+
+        let checkedTotal = 0;
+
+        const groups = [
+
+            ["Sport", ".sport-filter"],
+
+            ["Owner", ".owner-filter"],
+
+            ["Surface", ".surface-filter"],
+
+            ["Floodlights", ".floodlight-filter"]
+
+        ];
+
+        groups.forEach(([field, selector]) => {
+
+            checkedTotal +=
+                document.querySelectorAll(
+                    selector + ":checked"
+                ).length;
+
+            addCheckboxClause(
+                clauses,
+                field,
+                selector
+            );
+
+        });
+
+        if (checkedTotal === 0) {
+            return "1=0";
+        }
+
+        return clauses.length
+            ? clauses.join(" AND ")
+            : "1=1";
+
+    }
+
+    function buildAnalysisWhere() {
+
+        const filters =
+            buildCurrentFilterWhere();
+
+        if (filters === "1=0") {
+            return "1=0";
+        }
+
+        if (filters === "1=1") {
+            return PRIVATE_RESIDENCE_WHERE;
+        }
+
+        return (
+
+            PRIVATE_RESIDENCE_WHERE +
+            " AND (" +
+            filters +
+            ")"
+
+        );
+
+    }
+
+    async function applyFilters() {
+
+        if (!facilitiesLayerView) {
+            return;
+        }
+
+        facilitiesLayerView.filter = {
+
+            where: buildCurrentFilterWhere()
+
+        };
+
+        clearSelection();
+
+        if (!listOpen && analysisMode === "normal") {
+            showNormalPanel();
+        }
+
+        refreshList(true);
+
+        refreshSportIcons();
+
+        updateResultCount();
+
+        if (
+            analysisMode === "catchment" &&
+            lastCatchmentPoint
+        ) {
+
+            runCatchment(lastCatchmentPoint);
+
+        }
+
+        if (analysisMode === "lens") {
+
+            runFocusSearch();
+
+        }
+
+        if (analysisMode === "coverage") {
+
+            refreshCoverage();
+
+        }
+
+    }
+
+    async function updateResultCount() {
+
+        const requestId = ++countRequestId;
+
+        try {
+
+            const query =
+                facilitiesLayer.createQuery();
+
+            query.where = buildAnalysisWhere();
+
+            const count =
+                await facilitiesLayer.queryFeatureCount(query);
+
+            if (requestId !== countRequestId) {
+                return;
+            }
+
+            text(
+                "resultCount",
+                num(count) + " facilities"
+            );
+
+        } catch (error) {
+
+            console.error(
+                "FACILITY COUNT ERROR:",
+                error
+            );
+
+        }
+
+    }
+
+    // =====================================================
+    // BLACK SPORT ICONS
+    // =====================================================
+
+    function chooseSportIcon(feature) {
+
+        const sport =
+            feature.attributes.Sport;
+
+        const options =
+            sportIcons[sport];
+
+        if (!options || !options.length) {
+            return null;
+        }
+
+        const id =
+            Math.abs(
+                Number(feature.attributes.OBJECTID) || 0
+            );
+
+        return options[id % options.length];
+
+    }
+
+    function blackIcon(file) {
+
+        if (iconCache.has(file)) {
+            return iconCache.get(file);
+        }
+
+        const promise = new Promise(resolve => {
+
+            const img = new Image();
+
+            img.onload = function () {
+
+                try {
+
+                    const canvas =
+                        document.createElement("canvas");
+
+                    canvas.width = img.naturalWidth;
+
+                    canvas.height = img.naturalHeight;
+
+                    const ctx =
+                        canvas.getContext("2d");
+
+                    ctx.drawImage(img, 0, 0);
+
+                    ctx.globalCompositeOperation =
+                        "source-in";
+
+                    ctx.fillStyle = "#000000";
+
+                    ctx.fillRect(
+
+                        0,
+                        0,
+                        canvas.width,
+                        canvas.height
+
+                    );
+
+                    resolve(
+                        canvas.toDataURL("image/png")
+                    );
+
+                } catch (error) {
+
+                    console.warn(
+                        "Cannot recolour icon:",
+                        file,
+                        error
+                    );
+
+                    resolve(null);
+
+                }
+
+            };
+
+            img.onerror = function () {
+
+                console.warn(
+                    "Icon missing:",
+                    file
+                );
+
+                resolve(null);
+
+            };
+
+            img.src =
+                new URL(
+                    file,
+                    document.baseURI
+                ).href;
+
+        });
+
+        iconCache.set(
+            file,
+            promise
+        );
+
+        return promise;
+
+    }
+
+    async function refreshSportIcons() {
+
+        const requestId = ++sportIconRequestId;
+
+        sportIconLayer.removeAll();
+
+        if (
+            !facilitiesLayerView ||
+            !view.extent ||
+            view.zoom < SPORT_ICON_MIN_ZOOM
+        ) {
+
+            return;
+
+        }
+
+        const where = buildAnalysisWhere();
+
+        if (where === "1=0") {
+            return;
+        }
+
+        const iconSportsSql =
+            Object.keys(sportIcons)
+
+                .map(sport =>
+
+                    "'" + escapeSql(sport) + "'"
+
+                )
+
+                .join(",");
+
+        const query =
+            makeQuery(
+
+                view.extent,
+
+                "(" + where + ")" +
+                " AND Sport IN (" +
+                iconSportsSql +
+                ")",
+
+                ["OBJECTID", "Sport"],
+
+                true
+
+            );
+
+        try {
+
+            const response =
+                await facilitiesLayer.queryFeatures(query);
+
+            if (requestId !== sportIconRequestId) {
+                return;
+            }
+
+            const candidates = [];
+
+            response.features.forEach(feature => {
+
+                const geometry = feature.geometry;
+
+                if (!geometry || !geometry.extent) {
+                    return;
+                }
+
+                const icon =
+                    chooseSportIcon(feature);
+
+                if (!icon) {
+                    return;
+                }
+
+                const centre =
+                    getGeometryCentre(geometry);
+
+                if (!centre) {
+                    return;
+                }
+
+                const extent = geometry.extent;
+
+                const topLeft = view.toScreen(
+
+                    new Point({
+
+                        x: extent.xmin,
+
+                        y: extent.ymax,
+
+                        spatialReference:
+                            extent.spatialReference
+
+                    })
+
+                );
+
+                const bottomRight = view.toScreen(
+
+                    new Point({
+
+                        x: extent.xmax,
+
+                        y: extent.ymin,
+
+                        spatialReference:
+                            extent.spatialReference
+
+                    })
+
+                );
+
+                if (!topLeft || !bottomRight) {
+                    return;
+                }
+
+                const width =
+                    Math.abs(bottomRight.x - topLeft.x);
+
+                const height =
+                    Math.abs(bottomRight.y - topLeft.y);
+
+                const iconSize = Math.min(
+
+                    SPORT_ICON_MAX_SIZE,
+
+                    Math.min(width, height) *
+                    SPORT_ICON_POLYGON_RATIO
+
+                );
+
+                if (iconSize < SPORT_ICON_MIN_SIZE) {
+                    return;
+                }
+
+                candidates.push({
+
+                    centre: centre,
+
+                    file: icon,
+
+                    size: iconSize
+
+                });
+
+            });
+
+            const uniqueFiles = [
+
+                ...new Set(
+                    candidates.map(item => item.file)
+                )
+
+            ];
+
+            const urls = new globalThis.Map(
+
+                await Promise.all(
+
+                    uniqueFiles.map(async file => [
+
+                        file,
+
+                        await blackIcon(file)
+
+                    ])
+
+                )
+
+            );
+
+            if (requestId !== sportIconRequestId) {
+                return;
+            }
+
+            const graphics = [];
+
+            candidates.forEach(item => {
+
+                const url = urls.get(item.file);
+
+                if (!url) {
+                    return;
+                }
+
+                graphics.push(
+
+                    new Graphic({
+
+                        geometry: item.centre,
+
+                        symbol: {
+
+                            type: "picture-marker",
+
+                            url: url,
+
+                            width: item.size + "px",
+
+                            height: item.size + "px"
+
+                        }
+
+                    })
+
+                );
+
+            });
+
+            if (requestId === sportIconRequestId) {
+
+                sportIconLayer.addMany(graphics);
+
+            }
+
+        } catch (error) {
+
+            console.error(
+                "SPORT ICON ERROR:",
+                error
+            );
+
+        }
+
+    }
+
+    // =====================================================
+    // LIVE LIST VIEW
+    // =====================================================
+
+    function setList(open) {
+
+        if (open === listOpen) {
+            return;
+        }
+
+        listOpen = open;
+
+        clearTimeout(listTimer);
+
+        ++listSeq;
+        ++listPageSeq;
+        ++listSelectionSeq;
+
+        listKey = "";
+
+        listLoading = false;
+
+        // The map always remains visible.
+
+        $("mapSurface").classList.remove(
+            "is-hidden"
+        );
+
+        $("mapSurface").inert = false;
+
+        $("mapSurface").removeAttribute(
+            "aria-hidden"
+        );
+
+        detailsPanel.classList.toggle(
+            "list-active",
+            open
+        );
+
+        hide(
+            "listPanel",
+            !open
+        );
+
+        $("mapViewButton").setAttribute(
+
+            "aria-pressed",
+
+            String(!open)
+
+        );
+
+        $("listViewButton").setAttribute(
+
+            "aria-pressed",
+
+            String(open)
+
+        );
+
+        text(
+
+            "listViewButton",
+
+            open ? "Hide List" : "List View"
+
+        );
+
+        if (open) {
+
+            clearSelection();
+
+            text(
+                "rightPanelHeading",
+                "Facilities in view"
+            );
+
+            openMobilePanel("details");
+
+            refreshList(true);
+
+            $("listHeading").focus();
+
+        } else {
+
+            showNormalPanel();
+
+            if (mobileQuery.matches) {
+
+                closeMobilePanels();
+
+            }
+
+        }
+
+    }
+
+    // =====================================================
+    // LIVE LIST PAGINATION
+    // =====================================================
+
+    function pageControls() {
+
+        const pages = Math.max(
+
+            1,
+
+            Math.ceil(
+                listCount / LIST_PAGE_SIZE
+            )
+
+        );
+
+        text(
+
+            "listPage",
+
+            `Page ${listPage + 1} of ${pages}`
+
+        );
+
+        $("listPrevious").disabled =
+
+            listLoading ||
+            listPage === 0;
+
+        $("listNext").disabled =
+
+            listLoading ||
+            listPage + 1 >= pages;
+
+    }
+
+    function setListBusy(busy) {
+
+        listLoading = busy;
+
+        $("listResults").setAttribute(
+
+            "aria-busy",
+
+            String(busy)
+
+        );
+
+        $("listResults")
+
+            .querySelectorAll("button")
+
+            .forEach(button => {
+
+                button.disabled = busy;
+
+            });
+
+        pageControls();
+
+    }
+
+    function listError(error) {
+
+        console.error(
+            "LIVE LIST ERROR:",
+            error
+        );
+
+        $("listResults").replaceChildren();
+
+        text(
+
+            "listStatus",
+
+            "Unable to load facilities. Move the map or reopen List View to retry."
+
+        );
+
+        listCount = 0;
+
+        listPage = 0;
+
+        listKey = "";
+
+        setListBusy(false);
+
+    }
+
+    // =====================================================
+    // LIST PAGE QUERY
+    //
+    // Only 25 records are requested at a time.
+    // No geometry is downloaded for the facility list.
+    // =====================================================
+
+    function listPageQuery(
+        extent,
+        where,
+        page
+    ) {
+
+        const query =
+            makeQuery(
+
+                extent,
+
+                where,
+
+                listFields,
+
+                false
+
+            );
+
+        query.start =
+            page * LIST_PAGE_SIZE;
+
+        query.num =
+            LIST_PAGE_SIZE;
+
+        query.orderByFields = [
+
+            "OBJECTID ASC"
+
+        ];
+
+        return query;
+
+    }
+
+    // =====================================================
+    // REFRESH LIVE LIST
+    // =====================================================
+
+    function scheduleListRefresh() {
+
+        if (!listOpen) {
+            return;
+        }
+
+        clearTimeout(listTimer);
+
+        listTimer = setTimeout(
+
+            () => refreshList(),
+
+            LIVE_LIST_DELAY
+
+        );
+
+    }
+
+    async function refreshList(force = false) {
+
+        if (
+            !facilitiesLayerView ||
+            !listOpen ||
+            !view.extent
+        ) {
+
+            return;
+
+        }
+
+        clearTimeout(listTimer);
+
+        const extent =
+            view.extent.clone();
+
+        const where =
+            buildAnalysisWhere();
+
+        const key = [
+
+            extent.xmin,
+            extent.ymin,
+            extent.xmax,
+            extent.ymax,
+            where
+
+        ].join("|");
+
+        if (!force && key === listKey) {
+            return;
+        }
+
+        listKey = key;
+
+        const requestId = ++listSeq;
+
+        ++listPageSeq;
+        ++listSelectionSeq;
+
+        listPage = 0;
+
+        listCount = 0;
+
+        listExtent = extent;
+
+        listWhere = where;
+
+        setListBusy(true);
+
+        text(
+
+            "listStatus",
+
+            "Updating facilities in view…"
+
+        );
+
+        try {
+
+            // Count and first page are requested together.
+
+            const countQuery =
+                makeQuery(
+
+                    extent,
+
+                    where,
+
+                    ["OBJECTID"],
+
+                    false
+
+                );
+
+            const pageQuery =
+                listPageQuery(
+
+                    extent,
+
+                    where,
+
+                    0
+
+                );
+
+            const [count, response] =
+                await Promise.all([
+
+                    facilitiesLayer.queryFeatureCount(
+                        countQuery
+                    ),
+
+                    facilitiesLayer.queryFeatures(
+                        pageQuery
+                    )
+
+                ]);
+
+            // Ignore old requests after moving the map.
+
+            if (
+                requestId !== listSeq ||
+                !listOpen
+            ) {
+
+                return;
+
+            }
+
+            listCount = count;
+
+            displayListFeatures(
+                response.features || []
+            );
+
+            setListBusy(false);
+
+        } catch (error) {
+
+            if (
+                requestId === listSeq &&
+                listOpen
+            ) {
+
+                listError(error);
+
+            }
+
+        }
+
+    }
+
+    // =====================================================
+    // LOAD ANOTHER LIST PAGE
+    // =====================================================
+
+    async function renderListPage() {
+
+        if (
+            !listOpen ||
+            !listExtent ||
+            listLoading
+        ) {
+
+            return;
+
+        }
+
+        const requestId = ++listPageSeq;
+
+        const extentRequestId = listSeq;
+
+        ++listSelectionSeq;
+
+        setListBusy(true);
+
+        text(
+            "listStatus",
+            "Loading facilities…"
+        );
+
+        try {
+
+            const query =
+                listPageQuery(
+
+                    listExtent,
+
+                    listWhere,
+
+                    listPage
+
+                );
+
+            const response =
+                await facilitiesLayer.queryFeatures(query);
+
+            if (
+                requestId !== listPageSeq ||
+                extentRequestId !== listSeq ||
+                !listOpen
+            ) {
+
+                return;
+
+            }
+
+            displayListFeatures(
+                response.features || []
+            );
+
+            setListBusy(false);
+
+        } catch (error) {
+
+            if (
+                requestId === listPageSeq &&
+                extentRequestId === listSeq &&
+                listOpen
+            ) {
+
+                listError(error);
+
+            }
+
+        }
+
+    }
+
+    // =====================================================
+    // DISPLAY LIVE FACILITY CARDS
+    // =====================================================
+
+    function displayListFeatures(features) {
+
+        const results =
+            $("listResults");
+
+        if (
+            results.contains(
+                document.activeElement
+            )
+        ) {
+
+            $("listHeading").focus();
+
+        }
+
+        results.replaceChildren();
+
+        if (!features.length) {
+
+            text(
+
+                "listStatus",
+
+                `${num(listCount)} facilities in view`
+
+            );
+
+            const message =
+                document.createElement("p");
+
+            message.textContent =
+                listCount === 0
+
+                    ? "No matching facilities. Zoom out or change your filters."
+
+                    : "No results on this page. Reopen List View to refresh.";
+
+            results.appendChild(message);
+
+            return;
+
+        }
+
+        const start =
+            listPage * LIST_PAGE_SIZE;
+
+        const end =
+            start + features.length;
+
+        text(
+
+            "listStatus",
+
+            `${num(listCount)} facilities in view. Showing ${num(start + 1)}–${num(end)}.`
+
+        );
+
+        const list =
+            document.createElement("ol");
+
+        list.className =
+            "facility-list";
+
+        list.start = start + 1;
+
+        list.setAttribute(
+
+            "role",
+
+            "list"
+
+        );
+
+        list.setAttribute(
+
+            "aria-label",
+
+            "Facilities in the current map area"
+
+        );
+
+        features.forEach(feature => {
+
+            const a = feature.attributes;
+
+            const name =
+                facilityName(a);
+
+            const sport =
+                displaySportName(a.Sport);
+
+            const item =
+                document.createElement("li");
+
+            const heading =
+                document.createElement("h3");
+
+            heading.textContent = name;
+
+            item.appendChild(heading);
+
+            // Sport label
+
+            const sportLabel =
+                document.createElement("span");
+
+            sportLabel.className =
+                "list-sport-label";
+
+            sportLabel.textContent = sport;
+
+            const colour =
+                sportColours[a.Sport] ||
+                [130, 130, 130];
+
+            sportLabel.style.borderLeft =
+
+                `5px solid rgb(${colour.join(",")})`;
+
+            item.appendChild(sportLabel);
+
+            // Attributes
+
+            const dl =
+                document.createElement("dl");
+
+            const values = [
+
+                [
+                    "Facility type",
+                    cleanValue(a.Infrastructure_Type)
+                ],
+
+                [
+                    "Local Authority",
+                    titleCase(a.Local_Authority)
+                ],
+
+                [
+                    "Ownership",
+                    cleanValue(a.Owner)
+                ],
+
+                [
+                    "Surface",
+                    cleanValue(a.Surface)
+                ],
+
+                [
+                    "Floodlights",
+                    formatFloodlights(a.Floodlights)
+                ]
+
+            ];
+
+            values.forEach(([label, value]) => {
+
+                const group =
+                    document.createElement("div");
+
+                const dt =
+                    document.createElement("dt");
+
+                const dd =
+                    document.createElement("dd");
+
+                dt.textContent = label;
+
+                dd.textContent = value;
+
+                group.append(dt, dd);
+
+                dl.appendChild(group);
+
+            });
+
+            item.appendChild(dl);
+
+            // Facility buttons
+
+            const actions =
+                document.createElement("div");
+
+            actions.className =
+                "row-actions";
+
+            const detailsButton =
+                document.createElement("button");
+
+            detailsButton.type = "button";
+
+            detailsButton.textContent =
+                "View details";
+
+            detailsButton.setAttribute(
+
+                "aria-label",
+
+                `View details for ${name}, ${sport}`
+
+            );
+
+            detailsButton.onclick = () => {
+
+                selectFacilityFromList(
+
+                    a.OBJECTID,
+
+                    false
+
+                );
+
+            };
+
+            const zoomButton =
+                document.createElement("button");
+
+            zoomButton.type = "button";
+
+            zoomButton.textContent =
+                "Zoom to";
+
+            zoomButton.setAttribute(
+
+                "aria-label",
+
+                `Zoom to ${name}, ${sport}`
+
+            );
+
+            zoomButton.onclick = () => {
+
+                selectFacilityFromList(
+
+                    a.OBJECTID,
+
+                    true
+
+                );
+
+            };
+
+            actions.append(
+
+                detailsButton,
+
+                zoomButton
+
+            );
+
+            item.appendChild(actions);
+
+            list.appendChild(item);
+
+        });
+
+        results.appendChild(list);
+
+    }
+
+    // =====================================================
+    // SELECT A FACILITY FROM THE LIVE LIST
+    // =====================================================
+
+    async function selectFacilityFromList(
+        objectId,
+        zoom
+    ) {
+
+        if (listLoading || !listOpen) {
+            return;
+        }
+
+        const requestId = ++listSelectionSeq;
+
+        const extentRequestId = listSeq;
+
+        try {
+
+            // Full geometry is only retrieved when required.
+
+            const query =
+                makeQuery(
+
+                    null,
+
+                    buildAnalysisWhere(),
+
+                    ["*"],
+
+                    true
+
+                );
+
+            query.objectIds = [objectId];
+
+            const response =
+                await facilitiesLayer.queryFeatures(query);
+
+            if (
+                requestId !== listSelectionSeq ||
+                extentRequestId !== listSeq ||
+                !listOpen
+            ) {
+
+                return;
+
+            }
+
+            const feature =
+                response.features[0];
+
+            if (!feature) {
+
+                text(
+
+                    "listStatus",
+
+                    "This facility is no longer available."
+
+                );
+
+                return;
+
+            }
+
+            setList(false);
+
+            setMode("normal");
+
+            selectFacilities([feature]);
+
+            if (zoom) {
+
+                zoomFeature(feature);
+
+            }
+
+            $("rightPanelHeading").focus();
+
+        } catch (error) {
+
+            console.error(
+                "LIST SELECTION ERROR:",
+                error
+            );
+
+            if (
+                requestId === listSelectionSeq &&
+                extentRequestId === listSeq &&
+                listOpen
+            ) {
+
+                text(
+
+                    "listStatus",
+
+                    "Unable to open the selected facility. Please try again."
+
+                );
+
+            }
+
+        }
+
+    }
+
+    // =====================================================
+    // MAP NAVIGATION
+    // =====================================================
+
+    function go(target) {
+
+        return view.goTo(
+
+            target,
+
+            { animate: false }
+
+        ).catch(error => {
+
+            if (error.name !== "AbortError") {
+
+                console.error(error);
+
+            }
+
+        });
+
+    }
+
+    function zoomFeature(feature) {
+
+        if (!feature || !feature.geometry) {
+            return;
+        }
+
+        go(
+
+            feature.geometry.extent
+
+                ? feature.geometry.extent.expand(2.2)
+
+                : feature.geometry
+
+        );
+
+    }
+
+    function home() {
+
+        go({
+
+            center: IRELAND_CENTER,
+
+            zoom: IRELAND_ZOOM
+
+        });
+
+    }
+
+    function pan(dx, dy) {
+
+        if (!view.extent) {
+            return;
+        }
+
+        const extent =
+            view.extent.clone();
+
+        go(
+
+            extent.offset(
+
+                dx * extent.width * 0.5,
+
+                dy * extent.height * 0.5
+
+            )
+
+        );
+
+    }
+
+    // =====================================================
+    // SET UP LIVE LIST
+    // =====================================================
+
+    function setupListControls() {
+
+        const panel = $("listPanel");
+
+        // Move List View from the map to the right panel.
+
+        detailsPanel.appendChild(panel);
+
+        text(
+            "listHeading",
+            "Current map area"
+        );
+
+        const intro =
+            panel.querySelector("p");
+
+        if (intro) {
+
+            intro.textContent =
+
+                "The list updates as you move or zoom the map and reflects your selected filters.";
+
+        }
+
+        $("listViewButton").setAttribute(
+
+            "aria-controls",
+
+            "listPanel"
+
+        );
+
+        $("mapViewButton").onclick = () => {
+
+            setList(false);
+
+            $("mapViewButton").focus();
+
+        };
+
+        $("listViewButton").onclick = () => {
+
+            if (listOpen) {
+
+                setList(false);
+
+                $("listViewButton").focus();
+
+            } else {
+
+                setMode("normal");
+
+                setList(true);
+
+            }
+
+        };
+
+        $("listZoomIn").onclick = () => {
+
+            go({
+
+                center: view.center,
+
+                zoom: view.zoom + 1
+
+            });
+
+        };
+
+        $("listZoomOut").onclick = () => {
+
+            go({
+
+                center: view.center,
+
+                zoom: Math.max(6, view.zoom - 1)
+
+            });
+
+        };
+
+        $("listHome").onclick = home;
+
+        $("listNorth").onclick =
+            () => pan(0, 1);
+
+        $("listSouth").onclick =
+            () => pan(0, -1);
+
+        $("listEast").onclick =
+            () => pan(1, 0);
+
+        $("listWest").onclick =
+            () => pan(-1, 0);
+
+        $("listPrevious").onclick = () => {
+
+            if (!listLoading && listPage > 0) {
+
+                listPage--;
+
+                renderListPage();
+
+                $("listHeading").focus();
+
+            }
+
+        };
+
+        $("listNext").onclick = () => {
+
+            if (
+
+                !listLoading &&
+
+                (listPage + 1) *
+                LIST_PAGE_SIZE < listCount
+
+            ) {
+
+                listPage++;
+
+                renderListPage();
+
+                $("listHeading").focus();
+
+            }
+
+        };
+
+        // Suggestions app link
+
+        const suggestButton =
+            $("suggestButton");
+
+        if (SUGGEST_CHANGES_URL) {
+
+            suggestButton.setAttribute(
+
+                "aria-disabled",
+
+                "false"
+
+            );
+
+            hide("suggestStatus");
+
+            suggestButton.onclick = () => {
+
+                window.open(
+
+                    SUGGEST_CHANGES_URL,
+
+                    "_blank",
+
+                    "noopener,noreferrer"
+
+                );
+
+            };
+
+        } else {
+
+            suggestButton.setAttribute(
+
+                "aria-disabled",
+
+                "true"
+
+            );
+
+            hide(
+                "suggestStatus",
+                false
+            );
+
+            text(
+                "suggestStatus",
+                "Coming soon"
+            );
+
+        }
+
+    }
+
+    // =====================================================
+    // APPLICATION CONTROLS
+    // =====================================================
+
+    function setupControls() {
+
+        $("selectAllFilters").onclick = () => {
+
+            document.querySelectorAll(
+
+                ".sport-filter, .owner-filter, .surface-filter, .floodlight-filter"
+
+            ).forEach(item => {
+
+                item.checked = true;
+
+            });
+
+            applyFilters();
+
+        };
+
+        $("deselectAllFilters").onclick = () => {
+
+            document.querySelectorAll(
+
+                ".sport-filter, .owner-filter, .surface-filter, .floodlight-filter"
+
+            ).forEach(item => {
+
+                item.checked = false;
+
+            });
+
+            applyFilters();
+
+        };
+
+        $("normalModeButton").onclick =
+            () => setMode("normal");
+
+        $("catchmentModeButton").onclick =
+            () => setMode("catchment");
+
+        $("lensModeButton").onclick =
+            () => setMode("lens");
+
+        $("coverageModeButton").onclick =
+            () => setMode("coverage");
+
+        $("lensRadiusSelect").onchange = () => {
+
+            lensRadiusKm =
+                Number(
+                    $("lensRadiusSelect").value
+                );
+
+            text(
+
+                "lensRadiusLabel",
+
+                lensRadiusKm + " km"
+
+            );
+
+            updateLensSize();
+
+            runFocusSearch();
+
+        };
+
+        $("coverageSportSelect").onchange = () => {
+
+            coverageSport =
+                $("coverageSportSelect").value;
+
+            refreshCoverage();
+
+        };
+
+        $("coverageRadiusSelect").onchange = () => {
+
+            coverageRadiusKm =
+                Number(
+                    $("coverageRadiusSelect").value
+                );
+
+            refreshCoverage();
+
+        };
+
+        $("focusBreakdownField").onchange =
+            renderFocusBreakdown;
+
+        $("focusResultsLimit").onchange =
+            renderFocusBreakdown;
+
+        $("clearAnalysisButton").onclick =
+            clearAnalysis;
+
+        $("homeButton").onclick = home;
+
+        $("zoomToFacility").onclick = () => {
+
+            zoomFeature(selectedGraphic);
+
+        };
+
+        $("closeDetails").onclick = () => {
+
+            if (listOpen) {
+
+                setList(false);
+
+                $("listViewButton").focus();
+
+                return;
+
+            }
+
+            if (analysisMode === "normal") {
+
+                clearSelection();
+
+                showNormalPanel();
+
+            } else if (analysisMode === "catchment") {
+
+                clearAnalysis();
+
+            }
+
+            closeMobilePanels();
+
+            if (mobileQuery.matches) {
+
+                $("mobileDetailsButton").focus();
+
+            }
+
+        };
+
+        $("previousFacility").onclick = () => {
+
+            if (!selectedGraphics.length) {
+                return;
+            }
+
+            selectedIndex = (
+
+                selectedIndex - 1 +
+                selectedGraphics.length
+
+            ) % selectedGraphics.length;
+
+            showCurrentFacility();
+
+        };
+
+        $("nextFacility").onclick = () => {
+
+            if (!selectedGraphics.length) {
+                return;
+            }
+
+            selectedIndex = (
+
+                selectedIndex + 1
+
+            ) % selectedGraphics.length;
+
+            showCurrentFacility();
+
+        };
+
+        $("previousFacility").setAttribute(
+
+            "aria-label",
+
+            "Previous overlapping facility"
+
+        );
+
+        $("nextFacility").setAttribute(
+
+            "aria-label",
+
+            "Next overlapping facility"
+
+        );
+
+    }
+
+    // =====================================================
+    // ANALYSIS MODES
+    // =====================================================
+
+    function setMode(mode) {
+
+        if (listOpen) {
+
+            setList(false);
+
+        }
+
+        analysisMode = mode;
+
+        ++catchmentRequestId;
+        ++lensRequestId;
+        ++coverageRequestId;
+        ++selectionRequestId;
+
+        clearTimeout(lensRefreshTimer);
+
+        clearSelection();
+
+        const modes = {
+
+            normal: "normalModeButton",
+
+            catchment: "catchmentModeButton",
+
+            lens: "lensModeButton",
+
+            coverage: "coverageModeButton"
+
+        };
+
+        Object.entries(modes).forEach(([name, id]) => {
+
+            $(id).classList.toggle(
+
+                "active",
+
+                name === mode
+
+            );
+
+            $(id).setAttribute(
+
+                "aria-pressed",
+
+                String(name === mode)
+
+            );
+
+        });
+
+        hide("lensControls");
+
+        hide("coverageControls");
+
+        hide("fixedLens");
+
+        hide("focusBreakdownControls");
+
+        hide("mapAnalysisBadge");
+
+        analysisLayer.removeAll();
+
+        coverageLayer.removeAll();
+
+        if (mode === "normal") {
+
+            text(
+
+                "analysisModeStatus",
+
+                "Map Search enabled."
+
+            );
+
+            showNormalPanel();
+
+        }
+
+        if (mode === "catchment") {
+
+            text(
+
+                "mapAnalysisBadge",
+
+                "Catchment Area — click a location"
+
+            );
+
+            hide(
+                "mapAnalysisBadge",
+                false
+            );
+
+            text(
+
+                "analysisModeStatus",
+
+                "Click a location to calculate 1, 2, 4 and 8 km catchments."
+
+            );
+
+            if (lastCatchmentPoint) {
+
+                runCatchment(
+                    lastCatchmentPoint
+                );
+
+            } else {
+
+                showAnalysisMessage(
+
+                    "Catchment Area",
+
+                    "Click a point on the map."
+
+                );
+
+            }
+
+        }
+
+        if (mode === "lens") {
+
+            hide(
+                "lensControls",
+                false
+            );
+
+            hide(
+                "fixedLens",
+                false
+            );
+
+            text(
+                "mapAnalysisBadge",
+                "Focus Search"
+            );
+
+            hide(
+                "mapAnalysisBadge",
+                false
+            );
+
+            text(
+
+                "analysisModeStatus",
+
+                "Move the map beneath the fixed focus area."
+
+            );
+
+            updateLensSize();
+
+            runFocusSearch();
+
+        }
+
+        if (mode === "coverage") {
+
+            hide(
+                "coverageControls",
+                false
+            );
+
+            text(
+
+                "mapAnalysisBadge",
+
+                "Coverage Gaps"
+
+            );
+
+            hide(
+                "mapAnalysisBadge",
+                false
+            );
+
+            text(
+
+                "analysisModeStatus",
+
+                "Choose a sport and radius to identify areas outside facility coverage."
+
+            );
+
+            showAnalysisMessage(
+
+                "Coverage Gaps",
+
+                "Choose a sport and coverage radius."
+
+            );
+
+            refreshCoverage();
+
+        }
+
+    }
+
+    // =====================================================
+    // MAP WATCHERS
+    // =====================================================
+
+    function setupMapWatchers() {
+
+        view.watch("extent", () => {
+
+            scheduleListRefresh();
+
+        });
+
+        view.watch("center", () => {
+
+            scheduleFocusRefresh();
+
+        });
+
+        view.watch("resolution", () => {
+
+            scheduleFocusRefresh();
+
+        });
+
+        view.watch("stationary", stationary => {
+
+            if (!stationary) {
+
+                return;
+
+            }
+
+            refreshSportIcons();
+
+            refreshList();
+
+            if (analysisMode === "coverage") {
+
+                refreshCoverage();
+
+            }
+
+            if (analysisMode === "lens") {
+
+                clearTimeout(lensRefreshTimer);
+
+                runFocusSearch();
+
+            }
+
+        });
+
+        view.on("click", event => {
+
+            if (analysisMode === "catchment") {
+
+                runCatchment(event.mapPoint);
+
+                openMobilePanel("details");
+
+                return;
+
+            }
+
+            if (analysisMode === "normal") {
+
+                selectFacilityFromClick(event);
+
+            }
+
+        });
+
+    }
+
+    // =====================================================
+    // MAP SEARCH
+    // =====================================================
+
+    async function selectFacilityFromClick(event) {
+
+        const requestId = ++selectionRequestId;
+
+        const clickedPoint = event.mapPoint;
+
+        if (!clickedPoint) {
+            return;
+        }
+
+        const topLeft = view.toMap({
+
+            x: event.x - CLICK_TOLERANCE_PIXELS,
+
+            y: event.y - CLICK_TOLERANCE_PIXELS
+
+        });
+
+        const bottomRight = view.toMap({
+
+            x: event.x + CLICK_TOLERANCE_PIXELS,
+
+            y: event.y + CLICK_TOLERANCE_PIXELS
+
+        });
+
+        if (!topLeft || !bottomRight) {
+            return;
+        }
+
+        const extent = new Extent({
+
+            xmin: Math.min(topLeft.x, bottomRight.x),
+
+            ymin: Math.min(topLeft.y, bottomRight.y),
+
+            xmax: Math.max(topLeft.x, bottomRight.x),
+
+            ymax: Math.max(topLeft.y, bottomRight.y),
+
+            spatialReference: view.spatialReference
+
+        });
+
+        try {
+
+            const query =
+                makeQuery(
+
+                    extent,
+
+                    buildAnalysisWhere(),
+
+                    ["*"],
+
+                    true
+
+                );
+
+            const response =
+                await facilitiesLayer.queryFeatures(query);
+
+            if (
+
+                requestId !== selectionRequestId ||
+
+                analysisMode !== "normal"
+
+            ) {
+
+                return;
+
+            }
+
+            const nearby =
+                response.features || [];
+
+            if (!nearby.length) {
+
+                clearSelection();
+
+                if (!listOpen) {
+
+                    showNormalPanel();
+
+                }
+
+                return;
+
+            }
+
+            const overlapping =
+                nearby.filter(feature => {
+
+                    try {
+
+                        return geometryEngine.intersects(
+
+                            feature.geometry,
+
+                            clickedPoint
+
+                        );
+
+                    } catch {
+
+                        return false;
+
+                    }
+
+                });
+
+            if (overlapping.length) {
+
+                overlapping.sort((a, b) =>
+
+                    getPolygonArea(a.geometry) -
+                    getPolygonArea(b.geometry)
+
+                );
+
+                selectFacilities(overlapping);
+
+                return;
+
+            }
+
+            let nearest = nearby[0];
+
+            let shortest = Infinity;
+
+            nearby.forEach(feature => {
+
+                try {
+
+                    const distance =
+                        geometryEngine.distance(
+
+                            clickedPoint,
+
+                            feature.geometry,
+
+                            "meters"
+
+                        );
+
+                    if (distance < shortest) {
+
+                        shortest = distance;
+
+                        nearest = feature;
+
+                    }
+
+                } catch {
+
+                    // Ignore invalid geometry.
+
+                }
+
+            });
+
+            selectFacilities([nearest]);
+
+        } catch (error) {
+
+            console.error(
+
+                "MAP SEARCH ERROR:",
+
+                error
+
+            );
+
+        }
+
+    }
+
+    // =====================================================
+    // FACILITY SELECTION
+    // =====================================================
+
+    function clearSelection() {
+
+        ++selectionRequestId;
+
+        if (highlightHandle) {
+
+            highlightHandle.remove();
+
+            highlightHandle = null;
+
+        }
+
+        selectionGraphicsLayer.removeAll();
+
+        selectedGraphics = [];
+
+        selectedGraphic = null;
+
+        selectedIndex = 0;
+
+    }
+
+    function selectFacilities(graphics) {
+
+        if (!graphics || !graphics.length) {
+            return;
+        }
+
+        if (listOpen) {
+
+            setList(false);
+
+        }
+
+        clearSelection();
+
+        selectedGraphics = graphics;
+
+        selectedIndex = 0;
+
+        const ids = graphics
+
+            .map(feature => feature.attributes.OBJECTID)
+
+            .filter(id =>
+
+                id !== null &&
+                id !== undefined
+
+            );
+
+        if (
+            facilitiesLayerView &&
+            ids.length
+        ) {
+
+            highlightHandle =
+                facilitiesLayerView.highlight(ids);
+
+        }
+
+        showCurrentFacility();
+
+    }
+
+    function drawSelectedPolygons() {
+
+        selectionGraphicsLayer.removeAll();
+
+        selectedGraphics.forEach((feature, index) => {
+
+            selectionGraphicsLayer.add(
+
+                new Graphic({
+
+                    geometry: feature.geometry,
+
+                    symbol: {
+
+                        type: "simple-fill",
+
+                        color: [
+
+                            0,
+                            190,
+                            170,
+
+                            index === selectedIndex
+                                ? 0.14
+                                : 0.04
+
+                        ],
+
+                        outline: {
+
+                            color:
+
+                                index === selectedIndex
+
+                                    ? [0, 70, 60]
+
+                                    : [0, 205, 180],
+
+                            width:
+
+                                index === selectedIndex
+                                    ? 4
+                                    : 3
+
+                        }
+
+                    }
+
+                })
+
+            );
+
+        });
+
+    }
+
+    function showCurrentFacility() {
+
+        selectedGraphic =
+            selectedGraphics[selectedIndex];
+
+        if (!selectedGraphic) {
+            return;
+        }
+
+        drawSelectedPolygons();
+
+        showFacilityDetails(
+            selectedGraphic.attributes
+        );
+
+        hide(
+
+            "selectionNavigator",
+
+            selectedGraphics.length <= 1
+
+        );
+
+        text(
+
+            "selectionPosition",
+
+            `${selectedIndex + 1} of ${selectedGraphics.length}`
+
+        );
+
+    }
+
+    // =====================================================
+    // FACILITY DETAILS
+    // =====================================================
+
+    function showFacilityDetails(a) {
+
+        text(
+
+            "rightPanelHeading",
+
+            "Facility details"
+
+        );
+
+        hide("emptyState");
+
+        hide("analysisDetails");
+
+        hide("listPanel");
+
+        hide(
+            "facilityDetails",
+            false
+        );
+
+        openMobilePanel("details");
+
+        text(
+
+            "detailTitle",
+
+            facilityName(a)
+
+        );
+
+        text(
+
+            "detailSportTag",
+
+            displaySportName(a.Sport)
+
+        );
+
+        const colour =
+            sportColours[a.Sport] ||
+            [130, 130, 130];
+
+        $("detailSportTag").style.background =
+
+            `rgb(${colour.join(",")})`;
+
+        // Choose a readable foreground colour.
+
+        const luminance = colour
+
+            .map(value => value / 255)
+
+            .map(value =>
+
+                value <= 0.04045
+
+                    ? value / 12.92
+
+                    : Math.pow(
+                        (value + 0.055) / 1.055,
+                        2.4
+                    )
+
+            );
+
+        const relativeLuminance =
+
+            luminance[0] * 0.2126 +
+
+            luminance[1] * 0.7152 +
+
+            luminance[2] * 0.0722;
+
+        $("detailSportTag").style.color =
+
+            relativeLuminance > 0.179
+
+                ? "#000000"
+
+                : "#ffffff";
+
+        text(
+
+            "detailTypeTag",
+
+            cleanValue(a.Infrastructure_Type)
+
+        );
+
+        text(
+
+            "detailSport",
+
+            displaySportName(a.Sport)
+
+        );
+
+        text(
+
+            "detailInfrastructure",
+
+            cleanValue(a.Infrastructure_Type)
+
+        );
+
+        const pool =
+
+            a.Sport === "Swimming Indoor" ||
+
+            a.Sport === "Swimming Outdoor";
+
+        hide(
+            "poolLengthRow",
+            !pool
+        );
+
+        hide(
+            "poolBreadthRow",
+            !pool
+        );
+
+        if (pool) {
+
+            text(
+
+                "detailPoolLength",
+
+                formatDimension(a.Pool_Length)
+
+            );
+
+            // Display label is Pool width.
+            // Actual ArcGIS field is Pool_Breadth.
+
+            text(
+
+                "detailPoolBreadth",
+
+                formatDimension(a.Pool_Breadth)
+
+            );
+
+        }
+
+        text(
+
+            "detailSurface",
+
+            cleanValue(a.Surface)
+
+        );
+
+        text(
+
+            "detailFloodlights",
+
+            formatFloodlights(a.Floodlights)
+
+        );
+
+        text(
+
+            "detailOwner",
+
+            cleanValue(a.Owner)
+
+        );
+
+        text(
+
+            "detailOwnerName",
+
+            cleanValue(a.Owner_Name)
+
+        );
+
+        text(
+
+            "detailSize",
+
+            cleanValue(a.Facility_Size)
+
+        );
+
+        text(
+
+            "detailQuality",
+
+            formatQuality(a.Quality)
+
+        );
+
+        text(
+
+            "detailMultiUse",
+
+            cleanValue(a.Multi_Use)
+
+        );
+
+        text(
+
+            "detailLA",
+
+            titleCase(a.Local_Authority)
+
+        );
+
+        text(
+
+            "detailLEA",
+
+            titleCase(a.LEA)
+
+        );
+
+        text(
+
+            "detailArea",
+
+            formatArea(a.Area_msq)
+
+        );
+
+    }
+
+    // =====================================================
+    // CATCHMENT AREA
+    // =====================================================
+
+    async function runCatchment(point) {
+
+        if (!point) {
+            return;
+        }
+
+        lastCatchmentPoint = point;
+
+        const requestId =
+            ++catchmentRequestId;
+
+        analysisLayer.removeAll();
+
+        const buffers =
+            CATCHMENT_RADII.map(radius =>
+
+                geometryEngine.geodesicBuffer(
+
+                    point,
+
+                    radius,
+
+                    "kilometers"
+
+                )
+
+            );
+
+        buffers
+
+            .slice()
+
+            .reverse()
+
+            .forEach(buffer => {
+
+                analysisLayer.add(
+
+                    new Graphic({
+
+                        geometry: buffer,
+
+                        symbol: {
+
+                            type: "simple-fill",
+
+                            color: [0, 140, 105, 0.035],
+
+                            outline: {
+
+                                color: [0, 115, 85, 0.9],
+
+                                width: 1.7
+
+                            }
+
+                        }
+
+                    })
+
+                );
+
+            });
+
+        analysisLayer.add(
+
+            new Graphic({
+
+                geometry: point,
+
+                symbol: {
+
+                    type: "simple-marker",
+
+                    size: 11,
+
+                    color: [0, 105, 78],
+
+                    outline: {
+
+                        color: "white",
+
+                        width: 2
+
+                    }
+
+                }
 
             })
 
-          );
-
-        }
-      );
-
-
-    analysisLayer.add(
-
-      new Graphic({
-
-        geometry:
-          point,
-
-
-        symbol: {
-
-          type:
-            "simple-marker",
-
-
-          size:
-            11,
-
-
-          color: [
-            0,
-            105,
-            78
-          ],
-
-
-          outline: {
-
-            color:
-              "white",
-
-
-            width:
-              2
-
-          }
-
-        }
-
-      })
-
-    );
-
-
-    showCatchmentLoading();
-
-
-    const query =
-      facilitiesLayer.createQuery();
-
-
-    query.geometry =
-      buffers[3];
-
-
-    query.spatialRelationship =
-      "intersects";
-
-
-    query.where =
-      buildAnalysisWhere();
-
-
-    query.returnGeometry =
-      true;
-
-
-    query.outFields = [
-      "OBJECTID",
-      "Sport",
-      "Infrastructure_Type"
-    ];
-
-
-    try {
-
-      const response =
-        await facilitiesLayer.queryFeatures(
-          query
         );
 
+        showAnalysisMessage(
 
-      if (
-        requestId !==
-        catchmentRequestId
-      ) {
+            "Catchment Area",
 
-        return;
+            "Counting facilities…"
 
-      }
-
-
-      const features =
-        deduplicateFeatures(
-          response.features
         );
 
+        $("analysisTotals").innerHTML =
 
-      const results =
-        buffers.map(
-          function (
-            buffer
-          ) {
+            CATCHMENT_RADII.map(radius => `
 
-            return (
-              features.filter(
-                function (
-                  feature
-                ) {
+                <div class="analysis-total-card">
 
-                  const centre =
-                    getGeometryCentre(
-                      feature.geometry
-                    );
+                    <span>Within ${radius} km</span>
 
+                    <strong>…</strong>
 
-                  return (
-                    centre &&
-                    geometryEngine.intersects(
-                      buffer,
-                      centre
-                    )
-                  );
+                </div>
 
-                }
-              )
-            );
+            `).join("");
 
-          }
-        );
+        try {
 
+            const query =
+                makeQuery(
 
-      renderCatchmentResults(
-        results
-      );
+                    buffers[3],
 
-    }
-    catch (
-      error
-    ) {
+                    buildAnalysisWhere(),
 
-      console.error(
-        "CATCHMENT ERROR:",
-        error
-      );
+                    [
 
-    }
+                        "OBJECTID",
 
-  }
+                        "Sport",
 
+                        "Infrastructure_Type"
 
-  function showCatchmentLoading() {
+                    ],
 
-    rightPanelHeading.textContent =
-      "Catchment Area";
+                    true
 
-
-    showAnalysisPanel();
-
-
-    focusBreakdownControls.classList.add(
-      "hidden"
-    );
-
-
-    summaryBlock.classList.add(
-      "hidden"
-    );
-
-
-    analysisTitle.textContent =
-      "Facility catchment";
-
-
-    analysisSubtitle.textContent =
-      "Counting facilities…";
-
-
-    analysisTotals.innerHTML =
-      `
-        <div class="analysis-total-card">
-            <span>Within 1 km</span>
-            <strong>…</strong>
-        </div>
-
-        <div class="analysis-total-card">
-            <span>Within 2 km</span>
-            <strong>…</strong>
-        </div>
-
-        <div class="analysis-total-card">
-            <span>Within 4 km</span>
-            <strong>…</strong>
-        </div>
-
-        <div class="analysis-total-card">
-            <span>Within 8 km</span>
-            <strong>…</strong>
-        </div>
-      `;
-
-
-    analysisTableContainer.innerHTML =
-      "";
-
-  }
-
-
-  function renderCatchmentResults(
-    results
-  ) {
-
-    analysisTitle.textContent =
-      "Facility catchment";
-
-
-    analysisSubtitle.textContent =
-      "All sport categories are shown. Red zeroes highlight missing provision.";
-
-
-    analysisTotals.innerHTML =
-      CATCHMENT_RADII.map(
-        function (
-          radius,
-          index
-        ) {
-
-          return `
-            <div class="analysis-total-card">
-
-                <span>
-                    Within ${radius} km
-                </span>
-
-                <strong>
-                    ${results[index].length}
-                </strong>
-
-            </div>
-          `;
-
-        }
-      ).join(
-        ""
-      );
-
-
-    let html =
-      `
-        <table class="analysis-table">
-
-            <thead>
-
-                <tr>
-                    <th>Sport</th>
-                    <th>1 km</th>
-                    <th>2 km</th>
-                    <th>4 km</th>
-                    <th>8 km</th>
-                </tr>
-
-            </thead>
-
-            <tbody>
-      `;
-
-
-    allSportValues
-      .slice()
-      .sort(
-        function (
-          a,
-          b
-        ) {
-
-          return (
-            a.name.localeCompare(
-              b.name
-            )
-          );
-
-        }
-      )
-      .forEach(
-        function (
-          sport
-        ) {
-
-          const counts =
-            results.map(
-              function (
-                list
-              ) {
-
-                return (
-                  list.filter(
-                    function (
-                      feature
-                    ) {
-
-                      return (
-                        feature.attributes.Sport ===
-                        sport.code
-                      );
-
-                    }
-                  ).length
                 );
 
-              }
+            const features =
+                await queryAllFeatures(query);
+
+            if (
+
+                requestId !== catchmentRequestId ||
+
+                analysisMode !== "catchment"
+
+            ) {
+
+                return;
+
+            }
+
+            const unique =
+                deduplicateFeatures(features);
+
+            const results =
+                buffers.map(buffer =>
+
+                    unique.filter(feature => {
+
+                        const centre =
+                            getGeometryCentre(
+                                feature.geometry
+                            );
+
+                        return centre &&
+
+                            geometryEngine.intersects(
+
+                                buffer,
+
+                                centre
+
+                            );
+
+                    })
+
+                );
+
+            renderCatchmentResults(results);
+
+        } catch (error) {
+
+            console.error(
+
+                "CATCHMENT ERROR:",
+
+                error
+
             );
 
+            if (
+                requestId === catchmentRequestId &&
+                analysisMode === "catchment"
+            ) {
 
-          html +=
-            `
-              <tr>
+                text(
 
-                  <td>
-                      ${escapeHtml(
-                        displaySportName(
-                          sport.name
-                        )
-                      )}
-                  </td>
+                    "analysisSubtitle",
 
-                  ${counts.map(
-                    function (
-                      count
-                    ) {
+                    "Unable to load catchment results."
 
-                      return `
-                        <td class="${
-                          count === 0
-                            ? "zero-result"
-                            : ""
-                        }">
-                            ${count}
-                        </td>
-                      `;
+                );
 
-                    }
-                  ).join("")}
-
-              </tr>
-            `;
+            }
 
         }
-      );
-
-
-    html +=
-      `
-            </tbody>
-
-        </table>
-      `;
-
-
-    analysisTableContainer.innerHTML =
-      html;
-
-  }
-
-
-  // =========================================================
-  // LIVE MAP WATCHERS
-  // =========================================================
-
-  function scheduleFocusRefresh() {
-
-    if (
-      analysisMode !==
-      "lens"
-    ) {
-
-      return;
 
     }
 
+    // =====================================================
+    // QUERY ALL FEATURES
+    //
+    // Prevents large catchments from being truncated by
+    // the ArcGIS service's feature transfer limit.
+    // =====================================================
 
-    updateLensSize();
+    async function queryAllFeatures(query) {
 
+        const firstResponse =
+            await facilitiesLayer.queryFeatures(query);
 
-    lensLoading.classList.remove(
-      "hidden"
-    );
+        if (!firstResponse.exceededTransferLimit) {
 
+            return firstResponse.features || [];
 
-    clearTimeout(
-      lensRefreshTimer
-    );
+        }
 
+        const idQuery = query.clone();
 
-    lensRefreshTimer =
-      setTimeout(
-        runFocusSearch,
-        LIVE_FOCUS_DELAY
-      );
+        idQuery.returnGeometry = false;
 
-  }
+        const ids =
+            await facilitiesLayer.queryObjectIds(idQuery);
 
+        const features = [];
 
-  view.watch(
-    "center",
-    scheduleFocusRefresh
-  );
+        const batchSize = 500;
 
+        for (
 
-  view.watch(
-    "resolution",
-    scheduleFocusRefresh
-  );
+            let offset = 0;
 
+            offset < ids.length;
 
-  view.watch(
-    "stationary",
-    function (
-      stationary
-    ) {
+            offset += batchSize
 
-      if (!stationary) {
+        ) {
 
-        return;
+            const batchQuery = query.clone();
 
-      }
+            batchQuery.objectIds =
 
+                ids.slice(
 
-      refreshSportIcons();
-      refreshList();
+                    offset,
 
-      if (
-        analysisMode ===
-        "coverage"
-      ) {
+                    offset + batchSize
 
-        refreshCoverage();
+                );
 
-      }
+            const response =
+                await facilitiesLayer.queryFeatures(
+                    batchQuery
+                );
 
-    }
-  );
+            if (response.exceededTransferLimit) {
 
+                throw new Error(
+                    "Feature batch exceeded the service transfer limit."
+                );
 
-  // =========================================================
-  // FOCUS SEARCH
-  // =========================================================
+            }
 
-  async function runFocusSearch() {
+            features.push(
+                ...response.features
+            );
 
-    if (
-      analysisMode !==
-      "lens"
-    ) {
+        }
 
-      return;
+        return features;
 
     }
 
+    // =====================================================
+    // CATCHMENT RESULTS
+    // =====================================================
 
-    const requestId =
-      ++lensRequestId;
+    function renderCatchmentResults(results) {
 
+        text(
 
-    updateLensSize();
+            "analysisTitle",
 
+            "Facility catchment"
 
-    const buffer =
-      geometryEngine.geodesicBuffer(
-        view.center,
-        lensRadiusKm,
-        "kilometers"
-      );
-
-
-    const query =
-      facilitiesLayer.createQuery();
-
-
-    query.geometry =
-      buffer;
-
-
-    query.spatialRelationship =
-      "intersects";
-
-
-    query.where =
-      buildAnalysisWhere();
-
-
-    query.returnGeometry =
-      true;
-
-
-    query.outFields = [
-      "OBJECTID",
-      "Sport",
-      "Infrastructure_Type",
-      "Owner",
-      "Surface",
-      "Facility_Size",
-      "Floodlights"
-    ];
-
-
-    try {
-
-      const response =
-        await facilitiesLayer.queryFeatures(
-          query
         );
 
+        text(
 
-      if (
-        requestId !==
-        lensRequestId
-      ) {
+            "analysisSubtitle",
 
-        return;
+            "All sport categories are shown. Red zeroes highlight missing provision within the selected filters."
 
-      }
+        );
 
+        $("analysisTotals").innerHTML =
 
-      lastFocusFeatures =
-        deduplicateFeatures(
-          response.features
-        ).filter(
-          function (
-            feature
-          ) {
+            CATCHMENT_RADII.map((radius, index) => `
 
-            const centre =
-              getGeometryCentre(
-                feature.geometry
-              );
+                <div class="analysis-total-card">
 
+                    <span>
 
-            return (
-              centre &&
-              geometryEngine.intersects(
+                        Within ${radius} km
+
+                    </span>
+
+                    <strong>
+
+                        ${num(results[index].length)}
+
+                    </strong>
+
+                </div>
+
+            `).join("");
+
+        const counts =
+            results.map(features =>
+
+                countByField(features, "Sport")
+
+            );
+
+        let html = `
+
+            <table class="analysis-table">
+
+                <caption class="sr-only">
+
+                    Facility counts by sport and catchment radius
+
+                </caption>
+
+                <thead>
+
+                    <tr>
+
+                        <th scope="col">Sport</th>
+
+                        <th scope="col">1 km</th>
+
+                        <th scope="col">2 km</th>
+
+                        <th scope="col">4 km</th>
+
+                        <th scope="col">8 km</th>
+
+                    </tr>
+
+                </thead>
+
+                <tbody>
+
+        `;
+
+        allSportValues
+
+            .slice()
+
+            .sort((a, b) =>
+
+                a.name.localeCompare(b.name)
+
+            )
+
+            .forEach(sport => {
+
+                const values = counts.map(count =>
+
+                    count[sport.code] || 0
+
+                );
+
+                html += `
+
+                    <tr>
+
+                        <th scope="row">
+
+                            ${escapeHtml(
+                                displaySportName(sport.name)
+                            )}
+
+                        </th>
+
+                        ${values.map(value => `
+
+                            <td class="${value === 0 ? "zero-result" : ""}">
+
+                                ${num(value)}
+
+                            </td>
+
+                        `).join("")}
+
+                    </tr>
+
+                `;
+
+            });
+
+        html += `
+
+                </tbody>
+
+            </table>
+
+        `;
+
+        $("analysisTableContainer").innerHTML =
+            html;
+
+    }
+
+    // =====================================================
+    // FOCUS SEARCH
+    // =====================================================
+
+    function scheduleFocusRefresh() {
+
+        if (analysisMode !== "lens") {
+            return;
+        }
+
+        updateLensSize();
+
+        hide(
+            "lensLoading",
+            false
+        );
+
+        clearTimeout(lensRefreshTimer);
+
+        lensRefreshTimer = setTimeout(
+
+            runFocusSearch,
+
+            LIVE_FOCUS_DELAY
+
+        );
+
+    }
+
+    async function runFocusSearch() {
+
+        if (
+            analysisMode !== "lens" ||
+            !view.center
+        ) {
+
+            return;
+
+        }
+
+        const requestId = ++lensRequestId;
+
+        updateLensSize();
+
+        hide(
+            "lensLoading",
+            false
+        );
+
+        const buffer =
+            geometryEngine.geodesicBuffer(
+
+                view.center,
+
+                lensRadiusKm,
+
+                "kilometers"
+
+            );
+
+        const query =
+            makeQuery(
+
                 buffer,
-                centre
-              )
+
+                buildAnalysisWhere(),
+
+                [
+
+                    "OBJECTID",
+
+                    "Sport",
+
+                    "Infrastructure_Type",
+
+                    "Owner",
+
+                    "Surface",
+
+                    "Facility_Size",
+
+                    "Floodlights"
+
+                ],
+
+                true
+
             );
 
-          }
-        );
+        try {
 
+            const features =
+                await queryAllFeatures(query);
 
-      lensLoading.classList.add(
-        "hidden"
-      );
+            if (
 
+                requestId !== lensRequestId ||
 
-      const sportCounts =
-        countByField(
-          lastFocusFeatures,
-          "Sport"
-        );
+                analysisMode !== "lens"
 
+            ) {
 
-      renderLens(
-        lastFocusFeatures.length,
-        sportCounts
-      );
+                return;
 
+            }
 
-      renderFocusPanel();
+            lastFocusFeatures =
 
-    }
-    catch (
-      error
-    ) {
+                deduplicateFeatures(features)
 
-      console.error(
-        "FOCUS SEARCH ERROR:",
-        error
-      );
+                    .filter(feature => {
 
-    }
+                        const centre =
+                            getGeometryCentre(
+                                feature.geometry
+                            );
 
-  }
+                        return centre &&
 
+                            geometryEngine.intersects(
 
-  function renderFocusPanel() {
+                                buffer,
 
-    rightPanelHeading.textContent =
-      "Focus Search";
+                                centre
 
+                            );
 
-    showAnalysisPanel();
+                    });
 
+            hide("lensLoading");
 
-    focusBreakdownControls.classList.remove(
-      "hidden"
-    );
+            const counts =
+                countByField(
 
+                    lastFocusFeatures,
 
-    summaryBlock.classList.remove(
-      "hidden"
-    );
+                    "Sport"
 
+                );
 
-    analysisTitle.textContent =
-      `${lensRadiusKm} km focus area`;
+            renderLens(
 
+                lastFocusFeatures.length,
 
-    analysisSubtitle.textContent =
-      "Live summary of facilities inside the current focus area.";
+                counts
 
+            );
 
-    const sportCounts =
-      countByField(
-        lastFocusFeatures,
-        "Sport"
-      );
+            renderFocusPanel();
 
+        } catch (error) {
 
-    analysisTotals.innerHTML =
-      `
-        <div class="analysis-total-card">
+            console.error(
 
-            <span>
-                Facilities
-            </span>
+                "FOCUS SEARCH ERROR:",
 
-            <strong>
-                ${lastFocusFeatures.length}
-            </strong>
+                error
 
-        </div>
+            );
 
-        <div class="analysis-total-card">
+            if (
+                requestId === lensRequestId &&
+                analysisMode === "lens"
+            ) {
 
-            <span>
-                Sports represented
-            </span>
+                hide("lensLoading");
 
-            <strong>
-                ${Object.keys(sportCounts).length}
-            </strong>
+                showAnalysisMessage(
 
-        </div>
-      `;
+                    "Focus Search",
 
+                    "Unable to load facilities in the current focus area."
 
-    analysisTableContainer.innerHTML =
-      "";
+                );
 
-
-    renderFocusBreakdown();
-
-  }
-
-
-  function renderFocusBreakdown() {
-
-    if (
-      analysisMode !==
-      "lens"
-    ) {
-
-      return;
-
-    }
-
-
-    const field =
-      focusBreakdownField.value;
-
-
-    const headingNames = {
-
-      "Sport":
-        "Sports",
-
-      "Infrastructure_Type":
-        "Facility types",
-
-      "Owner":
-        "Ownership types",
-
-      "Surface":
-        "Surface types",
-
-      "Facility_Size":
-        "Facility sizes",
-
-      "Floodlights":
-        "Floodlights"
-
-    };
-
-
-    summaryHeading.textContent =
-      headingNames[field] ||
-      "Results";
-
-
-    const counts =
-      countByField(
-        lastFocusFeatures,
-        field
-      );
-
-
-    let entries =
-      Object.entries(
-        counts
-      ).sort(
-        function (
-          a,
-          b
-        ) {
-
-          return (
-            b[1] -
-            a[1]
-          );
+            }
 
         }
-      );
-
-
-    const limit =
-      focusResultsLimit.value;
-
-
-    if (
-      limit !==
-      "all"
-    ) {
-
-      entries =
-        entries.slice(
-          0,
-          Number(
-            limit
-          )
-        );
 
     }
 
+    function renderFocusPanel() {
 
-    analysisSummary.innerHTML =
-      entries.map(
-        function (
-          entry,
-          index
-        ) {
+        text(
 
-          let label =
-            entry[0];
+            "rightPanelHeading",
 
+            "Focus Search"
 
-          if (
-            field ===
-            "Sport"
-          ) {
+        );
 
-            label =
-              displaySportName(
-                label
-              );
+        showAnalysisPanel();
 
-          }
+        hide(
+            "focusBreakdownControls",
+            false
+        );
 
+        hide(
+            "summaryBlock",
+            false
+        );
 
-          if (
-            field ===
-            "Floodlights"
-          ) {
+        text(
 
-            label =
-              formatFloodlights(
-                label
-              );
+            "analysisTitle",
 
-          }
+            `${lensRadiusKm} km focus area`
 
+        );
 
-          const colour =
-            field === "Sport"
-              ? (
-                  sportColours[
-                    entry[0]
-                  ] ||
-                  [
-                    130,
-                    130,
-                    130
-                  ]
-                )
-              : breakdownColours[
-                  index %
-                  breakdownColours.length
-                ];
+        text(
 
+            "analysisSubtitle",
 
-          return `
-            <div class="analysis-summary-row">
+            "Live summary of facilities inside the current focus area."
 
-                <span
-                    class="analysis-swatch"
-                    style="background:rgb(${colour.join(",")})"
-                ></span>
+        );
 
-                <span>
-                    ${escapeHtml(label)}
-                </span>
+        const sportCounts =
+            countByField(
+
+                lastFocusFeatures,
+
+                "Sport"
+
+            );
+
+        $("analysisTotals").innerHTML = `
+
+            <div class="analysis-total-card">
+
+                <span>Facilities</span>
 
                 <strong>
-                    ${entry[1]}
+
+                    ${num(lastFocusFeatures.length)}
+
                 </strong>
 
             </div>
-          `;
 
-        }
-      ).join(
-        ""
-      );
+            <div class="analysis-total-card">
 
-  }
+                <span>Sports represented</span>
 
+                <strong>
 
-  // =========================================================
-  // FOCUS LENS
-  // =========================================================
+                    ${Object.keys(sportCounts).length}
 
-  function showFixedLens() {
+                </strong>
 
-    fixedLens.classList.remove(
-      "hidden"
-    );
+            </div>
 
-  }
+        `;
 
+        $("analysisTableContainer").innerHTML =
+            "";
 
-  function hideFixedLens() {
-
-    fixedLens.classList.add(
-      "hidden"
-    );
-
-  }
-
-
-  function updateLensSize() {
-
-    if (
-      analysisMode !==
-      "lens"
-    ) {
-
-      return;
+        renderFocusBreakdown();
 
     }
 
+    function renderFocusBreakdown() {
 
-    const buffer =
-      geometryEngine.geodesicBuffer(
-        view.center,
-        lensRadiusKm,
-        "kilometers"
-      );
-
-
-    if (
-      !buffer ||
-      !buffer.extent
-    ) {
-
-      return;
-
-    }
-
-
-    const extent =
-      buffer.extent;
-
-
-    const left =
-      new Point({
-
-        x:
-          extent.xmin,
-
-        y:
-          extent.center.y,
-
-        spatialReference:
-          extent.spatialReference
-
-      });
-
-
-    const right =
-      new Point({
-
-        x:
-          extent.xmax,
-
-        y:
-          extent.center.y,
-
-        spatialReference:
-          extent.spatialReference
-
-      });
-
-
-    const leftScreen =
-      view.toScreen(
-        left
-      );
-
-
-    const rightScreen =
-      view.toScreen(
-        right
-      );
-
-
-    if (
-      !leftScreen ||
-      !rightScreen
-    ) {
-
-      return;
-
-    }
-
-
-    const diameter =
-      Math.abs(
-        rightScreen.x -
-        leftScreen.x
-      );
-
-
-    fixedLens.dataset.diameter =
-      diameter;
-
-
-    fixedLens.style.width =
-      diameter +
-      "px";
-
-
-    fixedLens.style.height =
-      diameter +
-      "px";
-
-
-    lensSvg.style.width =
-      diameter +
-      150 +
-      "px";
-
-
-    lensSvg.style.height =
-      diameter +
-      150 +
-      "px";
-
-  }
-
-
-  function renderLens(
-    total,
-    sportCounts
-  ) {
-
-    lensTotal.textContent =
-      total;
-
-
-    lensSvg.innerHTML =
-      "";
-
-
-    const diameter =
-      Number(
-        fixedLens.dataset.diameter
-      ) ||
-      0;
-
-
-    if (
-      diameter <
-      170
-    ) {
-
-      lensSvg.style.display =
-        "none";
-
-
-      fixedLens.classList.add(
-        "compact-lens"
-      );
-
-
-      return;
-
-    }
-
-
-    lensSvg.style.display =
-      "block";
-
-
-    fixedLens.classList.remove(
-      "compact-lens"
-    );
-
-
-    const entries =
-      topEntries(
-        sportCounts,
-        8
-      );
-
-
-    if (
-      entries.length ===
-      0
-    ) {
-
-      return;
-
-    }
-
-
-    const compact =
-      diameter <
-      280;
-
-
-    const centre =
-      210;
-
-
-    const baseRadius =
-      compact
-        ? 135
-        : 148;
-
-
-    const maxExtra =
-      compact
-        ? 42
-        : 72;
-
-
-    const maximum =
-      Math.max(
-        ...entries.map(
-          function (
-            entry
-          ) {
-
-            return entry[1];
-
-          }
-        )
-      );
-
-
-    const angleStep =
-      Math.PI *
-      2 /
-      entries.length;
-
-
-    entries.forEach(
-      function (
-        entry,
-        index
-      ) {
-
-        const sport =
-          entry[0];
-
-
-        const value =
-          entry[1];
-
-
-        const angle =
-          angleStep *
-          index -
-          Math.PI /
-          2;
-
-
-        const extra =
-          Math.max(
-
-            compact
-              ? 14
-              : 24,
-
-            value /
-            maximum *
-            maxExtra
-
-          );
-
-
-        const colour =
-          sportColours[
-            sport
-          ] ||
-          [
-            125,
-            125,
-            125
-          ];
-
-
-        const startX =
-          centre +
-          Math.cos(angle) *
-          baseRadius;
-
-
-        const startY =
-          centre +
-          Math.sin(angle) *
-          baseRadius;
-
-
-        const endX =
-          centre +
-          Math.cos(angle) *
-          (
-            baseRadius +
-            extra
-          );
-
-
-        const endY =
-          centre +
-          Math.sin(angle) *
-          (
-            baseRadius +
-            extra
-          );
-
-
-        const halo =
-          createSvg(
-            "line"
-          );
-
-
-        halo.setAttribute(
-          "x1",
-          startX
-        );
-
-
-        halo.setAttribute(
-          "y1",
-          startY
-        );
-
-
-        halo.setAttribute(
-          "x2",
-          endX
-        );
-
-
-        halo.setAttribute(
-          "y2",
-          endY
-        );
-
-
-        halo.setAttribute(
-          "stroke",
-          "white"
-        );
-
-
-        halo.setAttribute(
-          "stroke-width",
-          compact
-            ? "20"
-            : "27"
-        );
-
-
-        halo.setAttribute(
-          "stroke-linecap",
-          "round"
-        );
-
-
-        lensSvg.appendChild(
-          halo
-        );
-
-
-        const bar =
-          createSvg(
-            "line"
-          );
-
-
-        bar.setAttribute(
-          "x1",
-          startX
-        );
-
-
-        bar.setAttribute(
-          "y1",
-          startY
-        );
-
-
-        bar.setAttribute(
-          "x2",
-          endX
-        );
-
-
-        bar.setAttribute(
-          "y2",
-          endY
-        );
-
-
-        bar.setAttribute(
-          "stroke",
-          `rgb(${colour.join(",")})`
-        );
-
-
-        bar.setAttribute(
-          "stroke-width",
-          compact
-            ? "12"
-            : "18"
-        );
-
-
-        bar.setAttribute(
-          "stroke-linecap",
-          "round"
-        );
-
-
-        lensSvg.appendChild(
-          bar
-        );
-
-
-        const labelRadius =
-          baseRadius +
-          extra +
-          (
-            compact
-              ? 18
-              : 32
-          );
-
-
-        const label =
-          createSvg(
-            "text"
-          );
-
-
-        label.setAttribute(
-          "x",
-          centre +
-          Math.cos(angle) *
-          labelRadius
-        );
-
-
-        label.setAttribute(
-          "y",
-          centre +
-          Math.sin(angle) *
-          labelRadius
-        );
-
-
-        label.setAttribute(
-          "text-anchor",
-          "middle"
-        );
-
-
-        label.setAttribute(
-          "dominant-baseline",
-          "middle"
-        );
-
-
-        label.setAttribute(
-          "class",
-          "radial-label"
-        );
-
-
-        label.textContent =
-          compact
-            ? String(value)
-            : `${displaySportName(sport)} ${value}`;
-
-
-        lensSvg.appendChild(
-          label
-        );
-
-      }
-    );
-
-  }
-
-
-  // =========================================================
-  // COVERAGE GAPS
-  // =========================================================
-
-  async function refreshCoverage() {
-
-    coverageLayer.removeAll();
-
-
-    if (
-      analysisMode !==
-      "coverage"
-    ) {
-
-      return;
-
-    }
-
-
-    coverageSport =
-      coverageSportSelect.value;
-
-
-    coverageRadiusKm =
-      Number(
-        coverageRadiusSelect.value
-      );
-
-
-    if (
-      !coverageSport
-    ) {
-
-      coverageStatus.textContent =
-        "Select a sport to show coverage.";
-
-
-      return;
-
-    }
-
-
-    if (
-      view.zoom <
-      COVERAGE_MIN_ZOOM
-    ) {
-
-      coverageStatus.textContent =
-        "Zoom in further to display coverage circles.";
-
-
-      return;
-
-    }
-
-
-    const requestId =
-      ++coverageRequestId;
-
-
-    const query =
-      facilitiesLayer.createQuery();
-
-
-    query.geometry =
-      view.extent;
-
-
-    query.spatialRelationship =
-      "intersects";
-
-
-    query.where =
-      buildCoverageWhere();
-
-
-    query.returnGeometry =
-      true;
-
-
-    query.outFields = [
-      "OBJECTID",
-      "Sport"
-    ];
-
-
-    const count =
-      await facilitiesLayer.queryFeatureCount(
-        query
-      );
-
-
-    if (
-      requestId !==
-      coverageRequestId
-    ) {
-
-      return;
-
-    }
-
-
-    if (
-      count >
-      COVERAGE_LIMIT
-    ) {
-
-      coverageStatus.textContent =
-        `${count} facilities visible. Zoom in further.`;
-
-
-      return;
-
-    }
-
-
-    const response =
-      await facilitiesLayer.queryFeatures(
-        query
-      );
-
-
-    if (
-      requestId !==
-      coverageRequestId
-    ) {
-
-      return;
-
-    }
-
-
-    const colour =
-      sportColours[
-        coverageSport
-      ] ||
-      [
-        0,
-        145,
-        105
-      ];
-
-
-    const graphics =
-      [];
-
-
-    response.features.forEach(
-      function (
-        feature
-      ) {
-
-        const centre =
-          getGeometryCentre(
-            feature.geometry
-          );
-
-
-        if (!centre) {
-
-          return;
-
+        if (analysisMode !== "lens") {
+            return;
         }
 
+        const field =
+            $("focusBreakdownField").value;
 
-        const buffer =
-          geometryEngine.geodesicBuffer(
-            centre,
-            coverageRadiusKm,
-            "kilometers"
-          );
+        const headings = {
 
+            "Sport": "Sports",
 
-        graphics.push(
+            "Infrastructure_Type": "Facility types",
 
-          new Graphic({
+            "Owner": "Ownership types",
 
-            geometry:
-              buffer,
+            "Surface": "Surface types",
 
+            "Facility_Size": "Facility sizes",
 
-            symbol: {
+            "Floodlights": "Floodlights"
 
-              type:
-                "simple-fill",
+        };
 
+        text(
 
-              color: [
-                colour[0],
-                colour[1],
-                colour[2],
-                0.12
-              ],
+            "summaryHeading",
 
-
-              outline: {
-
-                color: [
-                  colour[0],
-                  colour[1],
-                  colour[2],
-                  0.65
-                ],
-
-
-                width:
-                  1.4
-
-              }
-
-            }
-
-          })
+            headings[field] || "Results"
 
         );
 
-      }
-    );
+        const counts =
+            countByField(
 
+                lastFocusFeatures,
 
-    coverageLayer.addMany(
-      graphics
-    );
+                field
 
-
-    coverageStatus.textContent =
-      `${graphics.length} facilities shown with ${coverageRadiusKm} km coverage.`;
-
-
-    rightPanelHeading.textContent =
-      "Coverage Gaps";
-
-
-    showAnalysisPanel();
-
-
-    focusBreakdownControls.classList.add(
-      "hidden"
-    );
-
-
-    summaryBlock.classList.add(
-      "hidden"
-    );
-
-
-    analysisTitle.textContent =
-      "Coverage Gaps";
-
-
-    analysisSubtitle.textContent =
-      `${displaySportName(coverageSport)} facilities with ${coverageRadiusKm} km straight-line coverage.`;
-
-
-    analysisTotals.innerHTML =
-      `
-        <div class="analysis-total-card">
-
-            <span>
-                Facilities shown
-            </span>
-
-            <strong>
-                ${graphics.length}
-            </strong>
-
-        </div>
-
-        <div class="analysis-total-card">
-
-            <span>
-                Radius
-            </span>
-
-            <strong>
-                ${coverageRadiusKm} km
-            </strong>
-
-        </div>
-      `;
-
-
-    analysisTableContainer.innerHTML =
-      "";
-
-  }
-
-
-  function buildCoverageWhere() {
-
-    const clauses = [
-
-      PRIVATE_RESIDENCE_WHERE,
-
-      "Sport = '" +
-      escapeSql(
-        coverageSport
-      ) +
-      "'"
-
-    ];
-
-
-    addCheckboxClause(
-      clauses,
-      "Owner",
-      ".owner-filter"
-    );
-
-
-    addCheckboxClause(
-      clauses,
-      "Surface",
-      ".surface-filter"
-    );
-
-
-    addCheckboxClause(
-      clauses,
-      "Floodlights",
-      ".floodlight-filter"
-    );
-
-
-    return (
-      clauses.join(
-        " AND "
-      )
-    );
-
-  }
-
-
-  // =========================================================
-  // SELECT FACILITIES
-  // =========================================================
-
-  function selectFacilities(
-    graphics
-  ) {
-
-    clearSelection();
-
-
-    selectedGraphics =
-      graphics;
-
-
-    selectedIndex =
-      0;
-
-
-    const ids =
-      graphics
-        .map(
-          function (
-            feature
-          ) {
-
-            return (
-              feature.getObjectId()
             );
 
-          }
-        )
-        .filter(
-          function (
-            id
-          ) {
+        let entries =
 
-            return (
-              id !== undefined &&
-              id !== null
-            );
+            Object.entries(counts)
 
-          }
-        );
+                .sort((a, b) => b[1] - a[1]);
 
+        const limit =
+            $("focusResultsLimit").value;
 
-    if (
-      facilitiesLayerView &&
-      ids.length >
-      0
-    ) {
+        if (limit !== "all") {
 
-      highlightHandle =
-        facilitiesLayerView.highlight(
-          ids
-        );
-
-    }
-
-
-    drawSelectedPolygons();
-
-
-    showCurrentFacility();
-
-  }
-
-
-  function drawSelectedPolygons() {
-
-    selectionGraphicsLayer.removeAll();
-
-
-    selectedGraphics.forEach(
-      function (
-        feature,
-        index
-      ) {
-
-        selectionGraphicsLayer.add(
-
-          new Graphic({
-
-            geometry:
-              feature.geometry,
-
-
-            symbol: {
-
-              type:
-                "simple-fill",
-
-
-              color: [
-                0,
-                190,
-                170,
-                index === selectedIndex
-                  ? 0.14
-                  : 0.04
-              ],
-
-
-              outline: {
-
-                color:
-                  index === selectedIndex
-                    ? [
-                        0,
-                        70,
-                        60
-                      ]
-                    : [
-                        0,
-                        205,
-                        180
-                      ],
-
-
-                width:
-                  index === selectedIndex
-                    ? 4
-                    : 3
-
-              }
-
-            }
-
-          })
-
-        );
-
-      }
-    );
-
-  }
-
-
-  function showCurrentFacility() {
-
-    selectedGraphic =
-      selectedGraphics[
-        selectedIndex
-      ];
-
-
-    drawSelectedPolygons();
-
-
-    showFacilityDetails(
-      selectedGraphic.attributes
-    );
-
-
-    selectionNavigator.classList.toggle(
-      "hidden",
-      selectedGraphics.length <=
-      1
-    );
-
-
-    selectionPosition.textContent =
-      `${selectedIndex + 1} of ${selectedGraphics.length}`;
-
-  }
-
-
-  previousFacility.addEventListener(
-    "click",
-    function () {
-
-      if (
-        selectedGraphics.length ===
-        0
-      ) {
-
-        return;
-
-      }
-
-
-      selectedIndex =
-        (
-          selectedIndex -
-          1 +
-          selectedGraphics.length
-        ) %
-        selectedGraphics.length;
-
-
-      showCurrentFacility();
-
-    }
-  );
-
-
-  nextFacility.addEventListener(
-    "click",
-    function () {
-
-      if (
-        selectedGraphics.length ===
-        0
-      ) {
-
-        return;
-
-      }
-
-
-      selectedIndex =
-        (
-          selectedIndex +
-          1
-        ) %
-        selectedGraphics.length;
-
-
-      showCurrentFacility();
-
-    }
-  );
-
-
-  // =========================================================
-  // FACILITY DETAILS
-  // =========================================================
-
-  function showFacilityDetails(
-    a
-  ) {
-
-    rightPanelHeading.textContent =
-      "Facility details";
-
-
-    emptyState.classList.add(
-      "hidden"
-    );
-
-
-    analysisDetails.classList.add(
-      "hidden"
-    );
-
-
-    facilityDetails.classList.remove(
-      "hidden"
-    );
-
-
-    openMobilePanel(
-      "details"
-    );
-
-
-    let title =
-      cleanValue(
-        a.Owner_Name
-      );
-
-
-    if (
-      title ===
-      "Not recorded"
-    ) {
-
-      title =
-        `${cleanValue(a.Sport)} - ${cleanValue(a.Infrastructure_Type)}`;
-
-    }
-
-
-    setText(
-      "detailTitle",
-      title
-    );
-
-
-    setText(
-      "detailSportTag",
-      displaySportName(
-        a.Sport
-      )
-    );
-
-
-    const sportColour =
-      sportColours[
-        a.Sport
-      ] ||
-      [
-        130,
-        130,
-        130
-      ];
-
-
-    document
-      .getElementById(
-        "detailSportTag"
-      )
-      .style.background =
-      `rgb(${sportColour.join(",")})`;
-
-
-    setText(
-      "detailTypeTag",
-      cleanValue(
-        a.Infrastructure_Type
-      )
-    );
-
-
-    setText(
-      "detailSport",
-      displaySportName(
-        a.Sport
-      )
-    );
-
-
-    setText(
-      "detailInfrastructure",
-      cleanValue(
-        a.Infrastructure_Type
-      )
-    );
-
-
-    const pool =
-      a.Sport === "Swimming Indoor" ||
-      a.Sport === "Swimming Outdoor";
-
-
-    poolLengthRow.classList.toggle(
-      "hidden",
-      !pool
-    );
-
-
-    poolBreadthRow.classList.toggle(
-      "hidden",
-      !pool
-    );
-
-
-    if (pool) {
-
-      setText(
-        "detailPoolLength",
-        formatDimension(
-          a.Pool_Length
-        )
-      );
-
-
-      setText(
-        "detailPoolBreadth",
-        formatDimension(
-          a.Pool_Breadth
-        )
-      );
-
-    }
-
-
-    setText(
-      "detailSurface",
-      cleanValue(
-        a.Surface
-      )
-    );
-
-
-    setText(
-      "detailFloodlights",
-      formatFloodlights(
-        a.Floodlights
-      )
-    );
-
-
-    setText(
-      "detailOwner",
-      cleanValue(
-        a.Owner
-      )
-    );
-
-
-    setText(
-      "detailOwnerName",
-      cleanValue(
-        a.Owner_Name
-      )
-    );
-
-
-    setText(
-      "detailSize",
-      cleanValue(
-        a.Facility_Size
-      )
-    );
-
-
-    setText(
-      "detailQuality",
-      formatQuality(
-        a.Quality
-      )
-    );
-
-
-    setText(
-      "detailMultiUse",
-      cleanValue(
-        a.Multi_Use
-      )
-    );
-
-
-    setText(
-      "detailLA",
-      titleCase(
-        a.Local_Authority
-      )
-    );
-
-
-    setText(
-      "detailLEA",
-      titleCase(
-        a.LEA
-      )
-    );
-
-
-    setText(
-      "detailArea",
-      formatArea(
-        a.Area_msq
-      )
-    );
-
-  }
-
-
-  // =========================================================
-  // MOBILE PANELS
-  // =========================================================
-
-  /*
-    On small screens (see style.css, max-width 900px)
-    the filter panel is a slide-in drawer and the
-    details panel is a bottom sheet. These helpers
-    open/close them. On desktop they do nothing.
-  */
-
-  const mobileQuery =
-    window.matchMedia(
-      "(max-width: 900px)"
-    );
-
-
-  const filterPanel =
-    document.querySelector(
-      ".filter-panel"
-    );
-
-
-  const detailsPanel =
-    document.querySelector(
-      ".details-panel"
-    );
-
-
-  function openMobilePanel(
-    panel
-  ) {
-
-    if (
-      !mobileQuery.matches
-    ) {
-
-      return;
-
-    }
-
-
-    filterPanel.classList.toggle(
-      "mobile-open",
-      panel === "filters"
-    );
-
-
-    detailsPanel.classList.toggle(
-      "mobile-open",
-      panel === "details"
-    );
-
-  }
-
-
-  function closeMobilePanels() {
-
-    filterPanel.classList.remove(
-      "mobile-open"
-    );
-
-
-    detailsPanel.classList.remove(
-      "mobile-open"
-    );
-
-  }
-
-
-  function toggleMobilePanel(
-    panel,
-    element
-  ) {
-
-    if (
-      element.classList.contains(
-        "mobile-open"
-      )
-    ) {
-
-      closeMobilePanels();
-
-    }
-    else {
-
-      openMobilePanel(
-        panel
-      );
-
-    }
-
-  }
-
-
-  function setupMobilePanels() {
-
-    document
-      .getElementById(
-        "mobileFiltersButton"
-      )
-      .addEventListener(
-        "click",
-        function () {
-
-          toggleMobilePanel(
-            "filters",
-            filterPanel
-          );
+            entries =
+                entries.slice(
+                    0,
+                    Number(limit)
+                );
 
         }
-      );
 
+        $("analysisSummary").innerHTML =
 
-    document
-      .getElementById(
-        "mobileDetailsButton"
-      )
-      .addEventListener(
-        "click",
-        function () {
+            entries.map(([value, count], index) => {
 
-          toggleMobilePanel(
-            "details",
-            detailsPanel
-          );
+                let label = value;
 
-        }
-      );
+                if (field === "Sport") {
 
+                    label =
+                        displaySportName(value);
 
-    document
-      .getElementById(
-        "closeFilters"
-      )
-      .addEventListener(
-        "click",
-        closeMobilePanels
-      );
+                }
 
+                if (field === "Floodlights") {
 
-    document
-      .getElementById(
-        "closeDetails"
-      )
-      .addEventListener(
-        "click",
-        closeMobilePanels
-      );
+                    label =
+                        formatFloodlights(value);
 
+                }
 
-    /*
-      After picking a mode, hide the drawer so the
-      map is visible. Coverage stays open so a sport
-      can be chosen; it closes once one is picked.
-    */
+                const colour =
 
-    [
-      normalModeButton,
-      catchmentModeButton,
-      lensModeButton
-    ].forEach(
-      function (
-        button
-      ) {
+                    field === "Sport"
 
-        button.addEventListener(
-          "click",
-          closeMobilePanels
-        );
+                        ? (
 
-      }
-    );
+                            sportColours[value] ||
 
+                            [130, 130, 130]
 
-    coverageSportSelect.addEventListener(
-      "change",
-      closeMobilePanels
-    );
+                        )
 
+                        : breakdownColours[
 
-    document
-      .getElementById(
-        "legendToggle"
-      )
-      .addEventListener(
-        "click",
-        function () {
+                            index %
 
-          document
-            .querySelector(
-              ".custom-legend"
-            )
-            .classList.toggle(
-              "expanded"
-            );
+                            breakdownColours.length
 
-        }
-      );
+                        ];
 
+                return `
 
-    // Rotating a tablet to a wide layout: reset drawers
+                    <div class="analysis-summary-row">
 
-    mobileQuery.addEventListener(
-      "change",
-      function (
-        event
-      ) {
+                        <span
+
+                            class="analysis-swatch"
+
+                            aria-hidden="true"
+
+                            style="background:rgb(${colour.join(",")})"
+
+                        ></span>
+
+                        <span>
+
+                            ${escapeHtml(label)}
+
+                        </span>
+
+                        <strong>
+
+                            ${num(count)}
+
+                        </strong>
+
+                    </div>
+
+                `;
+
+            }).join("");
+
+    }
+
+    // =====================================================
+    // FOCUS LENS SIZE
+    // =====================================================
+
+    function updateLensSize() {
 
         if (
-          !event.matches
+            analysisMode !== "lens" ||
+            !view.center
         ) {
 
-          closeMobilePanels();
+            return;
 
         }
 
-      }
-    );
+        const buffer =
+            geometryEngine.geodesicBuffer(
 
-  }
+                view.center,
 
+                lensRadiusKm,
 
-  // =========================================================
-  // PANELS
-  // =========================================================
+                "kilometers"
 
-  function showNormalPanel() {
+            );
 
-    rightPanelHeading.textContent =
-      "Facility details";
+        if (!buffer || !buffer.extent) {
+            return;
+        }
 
+        const extent = buffer.extent;
 
-    emptyState.classList.remove(
-      "hidden"
-    );
+        const left = new Point({
 
+            x: extent.xmin,
 
-    facilityDetails.classList.add(
-      "hidden"
-    );
+            y: extent.center.y,
 
+            spatialReference:
+                extent.spatialReference
 
-    analysisDetails.classList.add(
-      "hidden"
-    );
+        });
 
-  }
+        const right = new Point({
 
+            x: extent.xmax,
 
-  function showAnalysisPanel() {
+            y: extent.center.y,
 
-    emptyState.classList.add(
-      "hidden"
-    );
+            spatialReference:
+                extent.spatialReference
 
+        });
 
-    facilityDetails.classList.add(
-      "hidden"
-    );
+        const leftScreen =
+            view.toScreen(left);
 
+        const rightScreen =
+            view.toScreen(right);
 
-    analysisDetails.classList.remove(
-      "hidden"
-    );
+        if (!leftScreen || !rightScreen) {
+            return;
+        }
 
-  }
+        const diameter = Math.hypot(
 
+            rightScreen.x - leftScreen.x,
 
-  function showAnalysisMessage(
-    title,
-    subtitle
-  ) {
+            rightScreen.y - leftScreen.y
 
-    rightPanelHeading.textContent =
-      title;
+        );
 
+        const fixedLens = $("fixedLens");
 
-    showAnalysisPanel();
+        fixedLens.dataset.diameter =
+            diameter;
 
+        fixedLens.style.width =
+            diameter + "px";
 
-    focusBreakdownControls.classList.add(
-      "hidden"
-    );
+        fixedLens.style.height =
+            diameter + "px";
 
+        $("lensSvg").style.width =
 
-    summaryBlock.classList.add(
-      "hidden"
-    );
+            diameter + 150 + "px";
 
+        $("lensSvg").style.height =
 
-    analysisTitle.textContent =
-      title;
-
-
-    analysisSubtitle.textContent =
-      subtitle;
-
-
-    analysisTotals.innerHTML =
-      "";
-
-
-    analysisTableContainer.innerHTML =
-      "";
-
-  }
-
-
-  function clearAnalysis() {
-
-    analysisLayer.removeAll();
-
-
-    coverageLayer.removeAll();
-
-
-    if (
-      analysisMode ===
-      "catchment"
-    ) {
-
-      lastCatchmentPoint =
-        null;
-
-
-      showAnalysisMessage(
-        "Catchment Area",
-        "Click a point on the map."
-      );
+            diameter + 150 + "px";
 
     }
 
+    // =====================================================
+    // RADIAL FOCUS GRAPH
+    // =====================================================
 
-    if (
-      analysisMode ===
-      "coverage"
+    function renderLens(
+        total,
+        sportCounts
     ) {
 
-      coverageSportSelect.value =
-        "";
+        text(
+            "lensTotal",
+            num(total)
+        );
 
+        const svg = $("lensSvg");
 
-      coverageSport =
-        "";
+        const fixedLens = $("fixedLens");
 
+        svg.replaceChildren();
 
-      showAnalysisMessage(
-        "Coverage Gaps",
-        "Choose a sport and coverage radius."
-      );
+        const diameter =
+            Number(
+                fixedLens.dataset.diameter
+            ) || 0;
 
-    }
+        if (diameter < 170) {
 
-  }
+            svg.style.display = "none";
 
+            fixedLens.classList.add(
+                "compact-lens"
+            );
 
-  function clearSelection() {
-
-    if (
-      highlightHandle
-    ) {
-
-      highlightHandle.remove();
-
-
-      highlightHandle =
-        null;
-
-    }
-
-
-    selectionGraphicsLayer.removeAll();
-
-
-    selectedGraphics =
-      [];
-
-
-    selectedGraphic =
-      null;
-
-  }
-
-
-  // =========================================================
-  // HELPERS
-  // =========================================================
-
-  function getField(
-    name
-  ) {
-
-    return (
-      facilitiesLayer.fields.find(
-        function (
-          field
-        ) {
-
-          return (
-            field.name ===
-            name
-          );
+            return;
 
         }
-      )
-    );
 
-  }
+        svg.style.display = "block";
 
+        fixedLens.classList.remove(
+            "compact-lens"
+        );
 
-  function getGeometryCentre(
-    geometry
-  ) {
+        const entries =
 
-    if (!geometry) {
+            Object.entries(sportCounts)
 
-      return null;
+                .sort((a, b) => b[1] - a[1])
+
+                .slice(0, 8);
+
+        if (!entries.length) {
+            return;
+        }
+
+        const compact = diameter < 280;
+
+        const centre = 210;
+
+        const baseRadius =
+            compact ? 135 : 148;
+
+        const maxExtra =
+            compact ? 42 : 72;
+
+        const maximum =
+            Math.max(
+                ...entries.map(entry => entry[1])
+            );
+
+        const angleStep =
+
+            Math.PI * 2 / entries.length;
+
+        entries.forEach(([sport, count], index) => {
+
+            const angle =
+
+                angleStep * index -
+
+                Math.PI / 2;
+
+            const extra =
+                Math.max(
+
+                    compact ? 14 : 24,
+
+                    count / maximum * maxExtra
+
+                );
+
+            const colour =
+                sportColours[sport] ||
+                [125, 125, 125];
+
+            const startX =
+
+                centre +
+
+                Math.cos(angle) * baseRadius;
+
+            const startY =
+
+                centre +
+
+                Math.sin(angle) * baseRadius;
+
+            const endX =
+
+                centre +
+
+                Math.cos(angle) *
+
+                (baseRadius + extra);
+
+            const endY =
+
+                centre +
+
+                Math.sin(angle) *
+
+                (baseRadius + extra);
+
+            const halo =
+                createSvg("line");
+
+            const bar =
+                createSvg("line");
+
+            [halo, bar].forEach(line => {
+
+                line.setAttribute("x1", startX);
+
+                line.setAttribute("y1", startY);
+
+                line.setAttribute("x2", endX);
+
+                line.setAttribute("y2", endY);
+
+                line.setAttribute(
+
+                    "stroke-linecap",
+
+                    "round"
+
+                );
+
+            });
+
+            halo.setAttribute(
+                "stroke",
+                "white"
+            );
+
+            halo.setAttribute(
+
+                "stroke-width",
+
+                compact ? 20 : 27
+
+            );
+
+            bar.setAttribute(
+
+                "stroke",
+
+                `rgb(${colour.join(",")})`
+
+            );
+
+            bar.setAttribute(
+
+                "stroke-width",
+
+                compact ? 12 : 18
+
+            );
+
+            svg.append(
+                halo,
+                bar
+            );
+
+            const labelRadius =
+
+                baseRadius +
+
+                extra +
+
+                (compact ? 18 : 32);
+
+            const label =
+                createSvg("text");
+
+            label.setAttribute(
+
+                "x",
+
+                centre +
+
+                Math.cos(angle) *
+
+                labelRadius
+
+            );
+
+            label.setAttribute(
+
+                "y",
+
+                centre +
+
+                Math.sin(angle) *
+
+                labelRadius
+
+            );
+
+            label.setAttribute(
+
+                "text-anchor",
+
+                "middle"
+
+            );
+
+            label.setAttribute(
+
+                "dominant-baseline",
+
+                "middle"
+
+            );
+
+            label.setAttribute(
+
+                "class",
+
+                "radial-label"
+
+            );
+
+            label.textContent =
+
+                compact
+
+                    ? String(count)
+
+                    : `${displaySportName(sport)} ${count}`;
+
+            svg.appendChild(label);
+
+        });
 
     }
 
+    // =====================================================
+    // COVERAGE GAPS
+    // =====================================================
 
-    if (
-      geometry.centroid
-    ) {
+    function buildCoverageSportList() {
 
-      return geometry.centroid;
+        const select =
+            $("coverageSportSelect");
 
-    }
+        allSportValues
 
+            .slice()
 
-    if (
-      geometry.extent
-    ) {
+            .sort((a, b) =>
 
-      return geometry.extent.center;
+                a.name.localeCompare(b.name)
 
-    }
-
-
-    return null;
-
-  }
-
-
-  function deduplicateFeatures(
-    features
-  ) {
-
-    const ids =
-      new Set();
-
-
-    return (
-      features.filter(
-        function (
-          feature
-        ) {
-
-          const id =
-            feature.attributes.OBJECTID;
-
-
-          if (
-            ids.has(
-              id
             )
-          ) {
 
-            return false;
+            .forEach(item => {
 
-          }
+                const option =
+                    document.createElement("option");
 
+                option.value = item.code;
 
-          ids.add(
-            id
-          );
+                option.textContent =
+                    item.name;
 
+                select.appendChild(option);
 
-          return true;
+            });
+
+    }
+
+    function buildCoverageWhere() {
+
+        const clauses = [
+
+            PRIVATE_RESIDENCE_WHERE,
+
+            "Sport = '" +
+
+            escapeSql(coverageSport) +
+
+            "'"
+
+        ];
+
+        addCheckboxClause(
+
+            clauses,
+
+            "Owner",
+
+            ".owner-filter"
+
+        );
+
+        addCheckboxClause(
+
+            clauses,
+
+            "Surface",
+
+            ".surface-filter"
+
+        );
+
+        addCheckboxClause(
+
+            clauses,
+
+            "Floodlights",
+
+            ".floodlight-filter"
+
+        );
+
+        return clauses.join(" AND ");
+
+    }
+
+    async function refreshCoverage() {
+
+        const requestId =
+            ++coverageRequestId;
+
+        coverageLayer.removeAll();
+
+        if (analysisMode !== "coverage") {
+            return;
+        }
+
+        coverageSport =
+            $("coverageSportSelect").value;
+
+        coverageRadiusKm =
+            Number(
+                $("coverageRadiusSelect").value
+            );
+
+        if (!coverageSport) {
+
+            text(
+
+                "coverageStatus",
+
+                "Select a sport to show coverage."
+
+            );
+
+            showAnalysisMessage(
+
+                "Coverage Gaps",
+
+                "Choose a sport and coverage radius."
+
+            );
+
+            return;
 
         }
-      )
-    );
 
-  }
+        if (view.zoom < COVERAGE_MIN_ZOOM) {
 
+            text(
 
-  function countByField(
-    features,
-    field
-  ) {
+                "coverageStatus",
 
-    const counts =
-      {};
+                "Zoom in further to display coverage circles."
 
-
-    features.forEach(
-      function (
-        feature
-      ) {
-
-        const value =
-          cleanValue(
-            feature.attributes[
-              field
-            ]
-          );
-
-
-        counts[value] =
-          (
-            counts[value] ||
-            0
-          ) +
-          1;
-
-      }
-    );
-
-
-    return counts;
-
-  }
-
-
-  function topEntries(
-    counts,
-    limit
-  ) {
-
-    return (
-      Object.entries(
-        counts
-      )
-        .sort(
-          function (
-            a,
-            b
-          ) {
-
-            return (
-              b[1] -
-              a[1]
             );
 
-          }
-        )
-        .slice(
-          0,
-          limit
-        )
-    );
+            showAnalysisMessage(
 
-  }
+                "Coverage Gaps",
 
+                "Zoom in to calculate facility coverage."
 
-  function getPolygonArea(
-    geometry
-  ) {
+            );
 
-    try {
+            return;
 
-      return (
-        Math.abs(
-          geometryEngine.geodesicArea(
-            geometry,
-            "square-meters"
-          )
-        )
-      );
+        }
 
-    }
-    catch {
+        const currentSport = coverageSport;
 
-      return Infinity;
+        const currentRadius = coverageRadiusKm;
 
-    }
+        text(
 
-  }
+            "coverageStatus",
 
+            "Calculating coverage…"
 
-  function cleanValue(
-    value
-  ) {
+        );
 
-    if (
-      value === null ||
-      value === undefined ||
-      value === "" ||
-      value === "NULL"
-    ) {
+        try {
 
-      return "Not recorded";
+            const query =
+                makeQuery(
 
-    }
+                    view.extent,
 
+                    buildCoverageWhere(),
 
-    return String(
-      value
-    );
+                    ["OBJECTID", "Sport"],
 
-  }
+                    true
 
+                );
 
-  function displaySportName(
-    sport
-  ) {
+            const count =
+                await facilitiesLayer.queryFeatureCount(
+                    query
+                );
 
-    return (
-      sport === "Sports Hall"
-        ? "Sports Halls"
-        : cleanValue(
-            sport
-          )
-    );
+            if (
 
-  }
+                requestId !== coverageRequestId ||
 
+                analysisMode !== "coverage"
 
-  function formatFloodlights(
-    value
-  ) {
+            ) {
 
-    if (
-      value ===
-      "Floodlights"
-    ) {
+                return;
 
-      return "Yes";
-
-    }
-
-
-    if (
-      value ===
-      "No Floodlights"
-    ) {
-
-      return "No";
-
-    }
-
-
-    return cleanValue(
-      value
-    );
-
-  }
-
-
-  function formatDimension(
-    value
-  ) {
-    if (value == null || String(value).trim() === "") return "Not recorded";
-
-    const n =
-      Number(
-        value
-      );
-
-
-    return (
-      Number.isFinite(
-        n
-      )
-        ? n.toLocaleString(
-            "en-IE",
-            {
-              maximumFractionDigits:
-                1
             }
-          ) +
-          " m"
-        : "Not recorded"
-    );
 
-  }
+            if (count > COVERAGE_LIMIT) {
 
+                text(
 
-  function formatQuality(
-    value
-  ) {
+                    "coverageStatus",
 
-    const labels = {
+                    `${num(count)} facilities visible. Zoom in further.`
 
-      1:
-        "Poor",
+                );
 
-      2:
-        "Good / Satisfactory",
+                showAnalysisMessage(
 
-      3:
-        "Excellent"
+                    "Coverage Gaps",
 
-    };
+                    "Too many facilities to display coverage at this scale."
 
+                );
 
-    return (
-      labels[value] ||
-      cleanValue(
-        value
-      )
-    );
+                return;
 
-  }
+            }
 
+            const response =
+                await facilitiesLayer.queryFeatures(
+                    query
+                );
 
-  function formatArea(
-    value
-  ) {
+            if (
 
-    const n =
-      Number(
-        value
-      );
+                requestId !== coverageRequestId ||
 
+                analysisMode !== "coverage"
 
-    if (
-      !Number.isFinite(
-        n
-      )
-    ) {
+            ) {
 
-      return "Not recorded";
+                return;
 
-    }
+            }
 
+            const colour =
+                sportColours[currentSport] ||
+                [0, 145, 105];
 
-    if (
-      n >=
-      10000
-    ) {
+            const graphics = [];
 
-      return (
-        (
-          n /
-          10000
-        ).toLocaleString(
-          "en-IE",
-          {
-            maximumFractionDigits:
-              2
-          }
-        ) +
-        " ha"
-      );
+            response.features.forEach(feature => {
 
-    }
+                const centre =
+                    getGeometryCentre(
+                        feature.geometry
+                    );
 
+                if (!centre) {
+                    return;
+                }
 
-    return (
-      Math.round(
-        n
-      ).toLocaleString(
-        "en-IE"
-      ) +
-      " m²"
-    );
+                const buffer =
+                    geometryEngine.geodesicBuffer(
 
-  }
+                        centre,
 
+                        currentRadius,
 
-  function titleCase(
-    value
-  ) {
+                        "kilometers"
 
-    const text =
-      cleanValue(
-        value
-      );
+                    );
 
+                graphics.push(
 
-    if (
-      text ===
-      "Not recorded"
-    ) {
+                    new Graphic({
 
-      return text;
+                        geometry: buffer,
 
-    }
+                        symbol: {
 
+                            type: "simple-fill",
 
-    return (
-      text
-        .toLowerCase()
-        .replace(
-          /\b\w/g,
-          function (
-            letter
-          ) {
+                            color: [...colour, 0.12],
 
-            return (
-              letter.toUpperCase()
+                            outline: {
+
+                                color: [...colour, 0.65],
+
+                                width: 1.4
+
+                            }
+
+                        }
+
+                    })
+
+                );
+
+            });
+
+            coverageLayer.addMany(graphics);
+
+            text(
+
+                "coverageStatus",
+
+                `${num(graphics.length)} facilities shown with ${currentRadius} km coverage.`
+
             );
 
-          }
-        )
-    );
+            showAnalysisMessage(
 
-  }
+                "Coverage Gaps",
 
+                `${displaySportName(currentSport)} facilities with ${currentRadius} km straight-line coverage.`
 
-  function escapeSql(
-    value
-  ) {
+            );
 
-    return (
-      String(
-        value
-      ).replace(
-        /'/g,
-        "''"
-      )
-    );
+            $("analysisTotals").innerHTML = `
 
-  }
+                <div class="analysis-total-card">
 
+                    <span>Facilities shown</span>
 
-  function escapeHtml(
-    value
-  ) {
+                    <strong>
 
-    return (
-      String(
-        value
-      )
-        .replace(
-          /&/g,
-          "&amp;"
-        )
-        .replace(
-          /</g,
-          "&lt;"
-        )
-        .replace(
-          />/g,
-          "&gt;"
-        )
-        .replace(
-          /"/g,
-          "&quot;"
-        )
-        .replace(
-          /'/g,
-          "&#039;"
-        )
-    );
+                        ${num(graphics.length)}
 
-  }
+                    </strong>
 
+                </div>
 
-  function setText(
-    id,
-    value
-  ) {
+                <div class="analysis-total-card">
 
-    const element =
-      document.getElementById(
-        id
-      );
+                    <span>Radius</span>
 
+                    <strong>
 
-    if (element) {
+                        ${currentRadius} km
 
-      element.textContent =
-        value;
+                    </strong>
+
+                </div>
+
+            `;
+
+        } catch (error) {
+
+            console.error(
+
+                "COVERAGE ERROR:",
+
+                error
+
+            );
+
+            if (
+                requestId === coverageRequestId &&
+                analysisMode === "coverage"
+            ) {
+
+                text(
+
+                    "coverageStatus",
+
+                    "Unable to calculate coverage."
+
+                );
+
+            }
+
+        }
 
     }
 
-  }
+    // =====================================================
+    // PANEL MANAGEMENT
+    // =====================================================
 
+    function showNormalPanel() {
 
-  function createSvg(
-    type
-  ) {
+        text(
 
-    return (
-      document.createElementNS(
-        "http://www.w3.org/2000/svg",
-        type
-      )
-    );
+            "rightPanelHeading",
 
-  }
+            "Facility details"
+
+        );
+
+        hide(
+            "emptyState",
+            false
+        );
+
+        hide("facilityDetails");
+
+        hide("analysisDetails");
+
+    }
+
+    function showAnalysisPanel() {
+
+        hide("emptyState");
+
+        hide("facilityDetails");
+
+        hide(
+            "analysisDetails",
+            false
+        );
+
+    }
+
+    function showAnalysisMessage(
+        title,
+        subtitle
+    ) {
+
+        text(
+            "rightPanelHeading",
+            title
+        );
+
+        showAnalysisPanel();
+
+        hide("focusBreakdownControls");
+
+        hide("summaryBlock");
+
+        text(
+            "analysisTitle",
+            title
+        );
+
+        text(
+            "analysisSubtitle",
+            subtitle
+        );
+
+        $("analysisTotals").replaceChildren();
+
+        $("analysisTableContainer").replaceChildren();
+
+    }
+
+    function clearAnalysis() {
+
+        ++catchmentRequestId;
+
+        ++coverageRequestId;
+
+        ++lensRequestId;
+
+        clearTimeout(lensRefreshTimer);
+
+        analysisLayer.removeAll();
+
+        coverageLayer.removeAll();
+
+        if (analysisMode === "catchment") {
+
+            lastCatchmentPoint = null;
+
+            showAnalysisMessage(
+
+                "Catchment Area",
+
+                "Click a point on the map."
+
+            );
+
+        }
+
+        if (analysisMode === "coverage") {
+
+            $("coverageSportSelect").value = "";
+
+            coverageSport = "";
+
+            text(
+
+                "coverageStatus",
+
+                "Select a sport to show coverage."
+
+            );
+
+            showAnalysisMessage(
+
+                "Coverage Gaps",
+
+                "Choose a sport and coverage radius."
+
+            );
+
+        }
+
+        if (analysisMode === "lens") {
+
+            setMode("normal");
+
+        }
+
+    }
+
+    // =====================================================
+    // MOBILE PANELS
+    // =====================================================
+
+    function openMobilePanel(panel) {
+
+        if (!mobileQuery.matches) {
+            return;
+        }
+
+        filterPanel.classList.toggle(
+
+            "mobile-open",
+
+            panel === "filters"
+
+        );
+
+        detailsPanel.classList.toggle(
+
+            "mobile-open",
+
+            panel === "details"
+
+        );
+
+        updateMobileAccessibility();
+
+    }
+
+    function closeMobilePanels() {
+
+        filterPanel.classList.remove(
+
+            "mobile-open"
+
+        );
+
+        detailsPanel.classList.remove(
+
+            "mobile-open"
+
+        );
+
+        updateMobileAccessibility();
+
+    }
+
+    function toggleMobilePanel(
+        panel,
+        element
+    ) {
+
+        if (
+            element.classList.contains("mobile-open")
+        ) {
+
+            closeMobilePanels();
+
+        } else {
+
+            openMobilePanel(panel);
+
+        }
+
+    }
+
+    function updateMobileAccessibility() {
+
+        const isMobile =
+            mobileQuery.matches;
+
+        const filtersOpen =
+
+            filterPanel.classList.contains(
+
+                "mobile-open"
+
+            );
+
+        const detailsOpen =
+
+            detailsPanel.classList.contains(
+
+                "mobile-open"
+
+            );
+
+        filterPanel.inert =
+
+            isMobile && !filtersOpen;
+
+        detailsPanel.inert =
+
+            isMobile && !detailsOpen;
+
+        $("mobileFiltersButton").setAttribute(
+
+            "aria-expanded",
+
+            String(filtersOpen)
+
+        );
+
+        $("mobileDetailsButton").setAttribute(
+
+            "aria-expanded",
+
+            String(detailsOpen)
+
+        );
+
+    }
+
+    function setupMobilePanels() {
+
+        $("mobileFiltersButton").onclick = () => {
+
+            toggleMobilePanel(
+
+                "filters",
+
+                filterPanel
+
+            );
+
+        };
+
+        $("mobileDetailsButton").onclick = () => {
+
+            toggleMobilePanel(
+
+                "details",
+
+                detailsPanel
+
+            );
+
+        };
+
+        $("closeFilters").onclick = () => {
+
+            closeMobilePanels();
+
+            $("mobileFiltersButton").focus();
+
+        };
+
+        [
+
+            "normalModeButton",
+
+            "catchmentModeButton",
+
+            "lensModeButton"
+
+        ].forEach(id => {
+
+            $(id).addEventListener(
+
+                "click",
+
+                closeMobilePanels
+
+            );
+
+        });
+
+        $("coverageSportSelect").addEventListener(
+
+            "change",
+
+            closeMobilePanels
+
+        );
+
+        const legendToggle =
+            $("legendToggle");
+
+        function toggleLegend() {
+
+            document
+
+                .querySelector(".custom-legend")
+
+                .classList.toggle("expanded");
+
+        }
+
+        legendToggle.setAttribute(
+
+            "tabindex",
+
+            "0"
+
+        );
+
+        legendToggle.setAttribute(
+
+            "role",
+
+            "button"
+
+        );
+
+        legendToggle.addEventListener(
+
+            "click",
+
+            toggleLegend
+
+        );
+
+        legendToggle.addEventListener(
+
+            "keydown",
+
+            event => {
+
+                if (
+
+                    event.key === "Enter" ||
+
+                    event.key === " "
+
+                ) {
+
+                    event.preventDefault();
+
+                    toggleLegend();
+
+                }
+
+            }
+
+        );
+
+        mobileQuery.addEventListener(
+
+            "change",
+
+            () => {
+
+                closeMobilePanels();
+
+                if (
+                    listOpen &&
+                    mobileQuery.matches
+                ) {
+
+                    openMobilePanel("details");
+
+                }
+
+            }
+
+        );
+
+        updateMobileAccessibility();
+
+    }
 
 });
