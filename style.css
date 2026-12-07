@@ -1,3 +1,122 @@
+
+Loading older messages…
+User attachment
+Good — all three files are now returning the correct type of code and a status of 200. So this is not the same file-content problem as before.
+
+My suspicion now is browser caching, particularly because style.css was previously serving HTML.
+
+1. Try opening the viewer in an InPrivate window
+In Edge, press Ctrl + Shift + N, then open:
+
+Sport Ireland Facilities Explorer
+
+If that works, we've isolated the problem to your browser cache.
+
+2. Force the browser to load fresh versions
+In index.html, find:
+
+<link
+    rel="stylesheet"
+    href="style.css"
+>
+
+Change it to:
+
+<link
+    rel="stylesheet"
+    href="style.css?v=20261207"
+>
+
+Then, at the very bottom of index.html, change:
+
+<script src="app.js"></script>
+
+to:
+
+<script src="app.js?v=20261207"></script>
+
+This gives both files a new URL, forcing the browser to retrieve fresh copies.
+
+3. If it's still broken
+Run this in the console:
+
+console.table([...document.styleSheets].map(s => ({
+    url: s.href,
+    disabled: s.disabled,
+    rules: (() => {
+        try {
+            return s.cssRules.length;
+        } catch {
+            return "Restricted";
+        }
+    })()
+})));
+
+That will establish whether the stylesheet is actually being parsed and applied.
+
+Don't change app.js or style.css again yet. We know both files exist and start with the expected code. We just haven't established why the browser isn't applying the styling.
+
+
+Convert to PDF
+User attachment
+That screenshot gives us a much better clue. The browser is loading style.css, but it's only recognising 21 CSS rules.
+
+The complete stylesheet I gave you contains well over 100 rules. This suggests that the stylesheet is either incomplete, contains the wrong code, or has a syntax issue preventing the browser from interpreting it correctly.
+
+It's no longer looking like a simple caching problem.
+
+One final diagnostic
+Paste this into the console:
+
+const css = [...document.styleSheets].find(
+    s => s.href && s.href.includes("style.css")
+);
+
+console.table(
+    [...css.cssRules].map(r => ({
+        selector: r.selectorText || r.cssText.slice(0, 100)
+    }))
+);
+
+This will show us exactly which 21 CSS rules the browser is recognising.
+
+We should expect to see rules such as:
+
+.app
+
+.header
+
+.sport-ireland-logo
+
+.filter-panel
+
+.map-container
+
+.details-panel
+
+.view-toolbar
+
+Send me your current files
+I'd also suggest downloading your current versions directly from GitHub and uploading them here:
+
+index.html
+
+style.css
+
+app.js
+
+That way, I can inspect exactly what is deployed rather than relying on our previous versions.
+
+I'm reluctant to give you another enormous replacement script until we've established the precise cause. We had the map, black icons and suggestions button working nicely. The only thing we needed to fix was the List View, and I don't want to lose those improvements.
+
+
+Convert to PDF
+
+Pasted text(1).txt
+Document
+
+Pasted text (2)(1).txt
+Document
 /* =========================================================
    LIVE FACILITIES SIDE PANEL
    ========================================================= */
@@ -191,3 +310,187 @@
     }
 
 }
+
+Worked for 24s
+Found it! The problem is definitely the CSS.
+
+The stylesheet you've pasted contains only the additional Live Facilities Side Panel styling, rather than the complete stylesheet.
+
+All the original styling has disappeared, including the three-column layout, logo sizing, map container dimensions, filter styling and the .hidden class.
+
+That explains the giant logo and why the map isn't initialising correctly.
+
+I've also reviewed your supplied HTML and JavaScript. The HTML references the correct files, and the JavaScript already includes the new live side-panel list functionality.
+
+Leave index.html and app.js untouched. We only need to restore the complete style.css.
+
+My earlier instruction to append the additional CSS rather than replace the file has caused some confusion. This time, the code below is a complete replacement.
+
+Replace style.css only
+I've recovered the complete stylesheet from our earlier working version and checked it. It contains 130 top-level CSS rules, compared with the 21 in your current file.
+
+Open the complete corrected style.css⁠
+
+Open the file in Notepad, press Ctrl + A, then Ctrl + C to copy the entire stylesheet into GitHub.
+
+File
+
+Action
+
+index.html
+
+Leave unchanged
+
+app.js
+
+Leave unchanged
+
+style.css
+
+Replace entire contents
+
+This stylesheet restores:
+
+The original three-column layout.
+
+Correct Sport Ireland logo dimensions.
+
+Map and filter panels.
+
+List View styling.
+
+The Coming soon suggestions button.
+
+Mobile layouts.
+
+Accessibility and keyboard focus styling.
+
+I've also checked your uploaded JavaScript and it passes syntax validation. The recovered CSS passes parsing checks without errors.
+
+Once you've committed the corrected stylesheet, refresh with Ctrl + F5.
+
+We should then have the original map layout back, with the new live list appearing in the right-hand panel. The list's live query performance still needs to be tested, but we don't need to rewrite any more JavaScript at this stage.
+
+
+style.css
+Code
+
+Convert to PDF
+
+
+
+
+
+        font-size: 16px;
+    }
+
+
+    /* WIDE TABLES SCROLL INSIDE THE SHEET */
+
+    .analysis-table-container {
+        overflow-x: auto;
+    }
+
+
+    /* LEGEND: collapsed by default, tap the title to expand */
+
+    .custom-legend {
+        left: 10px;
+        bottom: 10px;
+
+        width: auto;
+        max-width: 190px;
+
+        padding:
+            8px
+            11px;
+    }
+
+    .custom-legend h3 {
+        margin: 0;
+
+        font-size: 14px;
+
+        cursor: pointer;
+    }
+
+    .custom-legend h3::after {
+        content: " ▾";
+    }
+
+    .custom-legend.expanded h3 {
+        margin-bottom: 8px;
+    }
+
+    .custom-legend.expanded h3::after {
+        content: " ▴";
+    }
+
+    .custom-legend:not(.expanded) #legendItems,
+    .custom-legend:not(.expanded) .legend-note {
+        display: none;
+    }
+
+    .legend-item {
+        font-size: 12px;
+    }
+
+
+    /* OTHER MAP OVERLAYS */
+
+    .dataset-button {
+        right: 10px;
+        bottom: 10px;
+
+        padding:
+            7px
+            10px;
+
+        font-size: 11px;
+    }
+
+    .map-analysis-badge {
+        top: 62px;
+
+        max-width: calc(100% - 120px);
+
+        padding:
+            7px
+            12px;
+
+        font-size: 12px;
+
+        text-align: center;
+    }
+
+    .map-home-button {
+        left: 15px;
+    }
+
+}
+
+
+/* Very narrow phones */
+
+@media (max-width: 420px) {
+
+    .header-description {
+        font-size: 15px;
+    }
+
+    .sport-ireland-logo {
+        max-width: 120px;
+    }
+
+    .mobile-bar-button {
+        font-size: 13px;
+    }
+
+}
+
+/* Map/list accessibility additions */
+.list-panel{position:absolute;inset:0;overflow:auto;background:#fff;padding:20px;z-index:55}.list-panel h2{margin:0 0 8px;font-size:22px}.list-panel p{line-height:1.45;color:#40524a}.list-navigation{display:flex;flex-wrap:wrap;gap:7px;margin:12px 0}.list-navigation button,.pagination button{font-size:13px}.list-panel #listStatus{font-weight:bold;color:#005d47}.facility-list{list-style:none;padding:0;margin:0;display:grid;gap:10px}.facility-list li{border:1px solid #b8d2c8;border-radius:9px;padding:13px;background:#fbfdfc}.facility-list h3{font-size:17px;margin:0 0 7px;overflow-wrap:anywhere}.facility-list dl{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px 12px;margin:0 0 10px;font-size:14px}.facility-list dt{font-weight:bold;color:#40524a}.facility-list dd{margin:0;overflow-wrap:anywhere}.facility-list .row-actions{display:flex;flex-wrap:wrap;gap:8px}.facility-list button{border:1px solid #79a99a;background:white;color:#005d47;padding:9px 12px;min-height:40px;border-radius:7px;font-weight:bold}.pagination{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:16px 0;flex-wrap:wrap;font-size:13px}
+
+.map-container{display:flex;flex-direction:column;min-width:0;min-height:0;background:white}.map-stage{position:relative;flex:1;min-height:0;overflow:hidden}.map-surface{position:absolute;inset:0}.map-surface.is-hidden{visibility:hidden;pointer-events:none}.view-toolbar{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;padding:8px;background:#f7fbf9;border-bottom:1px solid #d7e4df}.view-switch,.resource-links{display:flex;flex-wrap:wrap;gap:6px;align-items:center}.view-toolbar button,.list-navigation button,.pagination button{background:white;color:#005d47;border:1px solid #79a99a;border-radius:7px;padding:9px 11px;font-weight:700;min-height:38px}.view-switch button[aria-pressed=true]{background:#006e52;color:white}.view-toolbar .dataset-button{position:static;font-size:13px;padding:9px;min-height:38px}.suggest-button[aria-disabled=true]{cursor:default;background:#edf1ef;color:#40524a}.suggest-button span{font-size:11px;background:#dce7e1;padding:3px 6px;border-radius:5px}.skip-link{position:absolute;left:8px;top:-100px;z-index:1000;background:white;color:#005840;padding:12px}.skip-link:focus{top:8px}.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap}button:focus-visible,a:focus-visible,select:focus-visible,input:focus-visible,[tabindex]:focus-visible{outline:3px solid #172e70;outline-offset:2px;box-shadow:0 0 0 2px white}.list-panel button:disabled{opacity:.55;cursor:default}.app{grid-template-rows:80px minmax(0,1fr)}.filter-panel,.details-panel{min-height:0}.results-box,.analysis-mode-button.active,.primary-button{background:#006e52}.detail-row{grid-template-columns: minmax(0,44fr) minmax(0,56fr);overflow-wrap:anywhere}
+@media(max-width:900px){.app{grid-template-rows:56px minmax(0,1fr) auto}.filter-panel:not(.mobile-open),.details-panel:not(.mobile-open){visibility:hidden}.list-panel{padding:12px}.view-toolbar{gap:5px;padding:6px}.view-toolbar button,.view-toolbar .dataset-button{font-size:12px;padding:6px}.facility-list dl{grid-template-columns:1fr}}
+
